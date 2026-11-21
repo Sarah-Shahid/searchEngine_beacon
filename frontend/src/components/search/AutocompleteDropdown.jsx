@@ -1,5 +1,5 @@
 import React from 'react'
-import { Search, Sparkles, Clock, ArrowRight, CornerDownLeft } from 'lucide-react'
+import { Search, Sparkles, ArrowRight, CornerDownLeft } from 'lucide-react'
 
 export default function AutocompleteDropdown({
   suggestions = [],
@@ -13,7 +13,6 @@ export default function AutocompleteDropdown({
     return null
   }
 
-  // Highlight prefix in the suggestion string
   const renderHighlighted = (item) => {
     const lowerItem = item.toLowerCase()
     const lowerPrefix = prefix.toLowerCase()
@@ -30,7 +29,7 @@ export default function AutocompleteDropdown({
     return (
       <span className="truncate">
         {before}
-        <strong className="text-indigo-600 font-bold underline decoration-indigo-300 decoration-2">
+        <strong className="text-sky-400 font-bold underline decoration-sky-400/50 decoration-2">
           {matched}
         </strong>
         {after}
@@ -42,22 +41,22 @@ export default function AutocompleteDropdown({
     <div
       role="listbox"
       aria-label="Search suggestions"
-      className="absolute top-full left-0 right-0 mt-1.5 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden z-50 animate-in fade-in-50 duration-150 divide-y divide-slate-100"
+      className="absolute top-full left-0 right-0 mt-2 bg-slate-900/95 backdrop-blur-xl rounded-xl border border-indigo-500/30 shadow-2xl overflow-hidden z-50 divide-y divide-white/10"
     >
-      {/* Autocomplete Header Bar */}
-      <div className="px-3.5 py-1.5 bg-slate-50/80 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+      {/* Header bar */}
+      <div className="px-3.5 py-1.5 bg-slate-950/80 flex items-center justify-between text-[11px] text-slate-400 font-mono">
         <div className="flex items-center gap-1.5">
-          <Sparkles className="w-3 h-3 text-indigo-500" />
-          <span>Trie Prefix Matches</span>
+          <Sparkles className="w-3 h-3 text-sky-400" />
+          <span>Trie Prefix Lexicon</span>
         </div>
-        {tookMs > 0 && <span>{tookMs} ms</span>}
+        {tookMs > 0 && <span className="text-indigo-300">{tookMs} ms</span>}
       </div>
 
-      {/* Loading state indicator */}
+      {/* Loading state */}
       {isLoading && (
         <div className="p-3 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-          <div className="w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-          <span>Matching trie lexicon...</span>
+          <div className="w-3.5 h-3.5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+          <span>Searching trie vocabulary...</span>
         </div>
       )}
 
@@ -72,27 +71,27 @@ export default function AutocompleteDropdown({
                 role="option"
                 aria-selected={isSelected}
                 onMouseDown={(e) => {
-                  e.preventDefault() // prevent input blur before click
+                  e.preventDefault()
                   onSelect(suggestion)
                 }}
-                className={`flex items-center justify-between px-3.5 py-2 text-xs sm:text-sm cursor-pointer transition-colors ${
+                className={`flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-indigo-50/80 text-indigo-950 font-medium'
-                    : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-indigo-600/30 text-white font-medium border-l-2 border-sky-400'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Search className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <Search className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-sky-400' : 'text-slate-500'}`} />
                   {renderHighlighted(suggestion)}
                 </div>
 
-                <div className="flex items-center gap-1 text-[11px] text-slate-400 opacity-0 group-hover:opacity-100 sm:opacity-100">
+                <div className="flex items-center gap-1 text-[11px] text-slate-400">
                   {isSelected && (
-                    <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-indigo-200 text-indigo-600 text-[10px] font-mono">
-                      <span>press</span> <CornerDownLeft className="w-2.5 h-2.5" />
+                    <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/10 text-sky-300 text-[10px] font-mono">
+                      <span>select</span> <CornerDownLeft className="w-2.5 h-2.5" />
                     </span>
                   )}
-                  <ArrowRight className="w-3 h-3 text-slate-400" />
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
                 </div>
               </li>
             )
@@ -100,17 +99,10 @@ export default function AutocompleteDropdown({
         </ul>
       )}
 
-      {/* Empty Suggestions State */}
-      {!isLoading && suggestions.length === 0 && prefix && (
-        <div className="p-4 text-center text-xs text-slate-500">
-          No prefix matches in the BEACON lexicon for <strong className="font-mono">"{prefix}"</strong>. Press <kbd className="px-1 py-0.5 bg-slate-100 border border-slate-200 rounded text-[10px]">Enter</kbd> to search entire 55,000 document inverted index.
-        </div>
-      )}
-
-      {/* Keyboard navigation helper footer */}
-      <div className="hidden sm:flex items-center justify-between px-3.5 py-1.5 bg-slate-50/60 text-[10px] text-slate-400 border-t border-slate-100">
+      {/* Footer hint */}
+      <div className="hidden sm:flex items-center justify-between px-3.5 py-1.5 bg-slate-950/60 text-[10px] text-slate-500">
         <span>Use &uarr; &darr; to navigate</span>
-        <span>Esc to dismiss</span>
+        <span>Press Enter to search</span>
       </div>
     </div>
   )
