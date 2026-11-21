@@ -1,13 +1,21 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, X, PlusCircle, Search, BookOpen, Layers } from 'lucide-react'
+import { Menu, X, PlusCircle, Search, Layers, Radio } from 'lucide-react'
 import Logo from '../common/Logo'
 import Button from '../common/Button'
 import { GithubIcon } from '../common/Icons'
+import { checkApiHealth } from '../../services/api'
 
 export default function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [apiConnected, setApiConnected] = useState(false)
   const location = useLocation()
+
+  useEffect(() => {
+    checkApiHealth().then((isHealthy) => {
+      setApiConnected(isHealthy)
+    })
+  }, [])
 
   const navLinks = [
     { label: 'Search', path: '/', icon: <Search className="w-4 h-4" /> },
@@ -22,7 +30,7 @@ export default function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-2xs">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Brand */}
         <Logo size="md" showBadge={true} />
@@ -50,9 +58,21 @@ export default function Header() {
 
         {/* Right Actions */}
         <div className="hidden sm:flex items-center gap-3">
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-mono text-slate-600">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>55k arXiv Corpus</span>
+          {/* Live Backend Connection Indicator */}
+          <div
+            className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono transition-colors ${
+              apiConnected
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+            }`}
+            title={apiConnected ? 'FastAPI Backend Online' : 'FastAPI Offline - Operating on In-Memory Fallback Adapter'}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                apiConnected ? 'bg-emerald-500 animate-pulse' : 'bg-indigo-500'
+              }`}
+            />
+            <span>{apiConnected ? 'FastAPI Online' : 'Dataset Ready'}</span>
           </div>
 
           <Button
