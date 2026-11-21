@@ -1,5 +1,6 @@
 import apiClient from './api'
 import { mockSearch } from './mock/mockSearchAdapter'
+import { mockAutocomplete } from './mock/mockAutocompleteAdapter'
 
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API === 'true'
 
@@ -28,9 +29,38 @@ export async function searchPapers({ query = '', page = 1, pageSize = 10, sort =
     return response.data
   } catch (error) {
     console.warn(
-      '[BEACON API] Backend server unreachable or endpoint failed. Falling back to local mock adapter.',
+      '[BEACON API] Search endpoint offline. Falling back to mock adapter.',
       error
     )
     return await mockSearch({ query, page, pageSize, sort })
+  }
+}
+
+/**
+ * Fetches trie-based prefix autocomplete suggestions.
+ * @param {string} prefix - The typed prefix string
+ * @returns {Promise<Object>} { prefix, suggestions: string[], took_ms: number }
+ */
+export async function fetchAutocomplete(prefix = '') {
+  const clean = (prefix || '').trim()
+  if (!clean) {
+    return { prefix: '', suggestions: [], took_ms: 0 }
+  }
+
+  if (USE_MOCK_API) {
+    return await mockAutocomplete(clean)
+  }
+
+  try {
+    const response = await apiClient.get('/api/autocomplete', {
+      params: { prefix: clean },
+    })
+    return response.data
+  } catch (error) {
+    console.warn(
+      '[BEACON API] Autocomplete endpoint offline. Falling back to mock trie adapter.',
+      error
+    )
+    return await mockAutocomplete(clean)
   }
 }

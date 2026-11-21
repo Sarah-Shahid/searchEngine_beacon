@@ -17,6 +17,7 @@ import Logo from '../components/common/Logo'
 import Button from '../components/common/Button'
 import Card, { CardContent } from '../components/common/Card'
 import Badge, { getCategoryBadgeVariant } from '../components/common/Badge'
+import SearchBar from '../components/search/SearchBar'
 
 export default function Home() {
   const [query, setQuery] = useState('')
@@ -108,46 +109,17 @@ export default function Home() {
             </p>
           </div>
 
-          {/* Main Search Bar Form */}
-          <form
-            onSubmit={handleSearchSubmit}
-            className="max-w-3xl mx-auto relative mt-8"
-          >
-            <div className="relative flex items-center bg-white rounded-2xl border border-slate-300 shadow-sm hover:border-slate-400 focus-within:border-indigo-600 focus-within:ring-4 focus-within:ring-indigo-100/70 transition-all p-2 gap-2">
-              <div className="pl-3 text-slate-400 flex items-center pointer-events-none">
-                <Search className="w-5 h-5 text-indigo-600" />
-              </div>
-
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search research papers, algorithms, authors, or categories (e.g. data structures)..."
-                className="flex-1 bg-transparent border-none text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none py-2 px-1"
-                autoFocus
-              />
-
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 rounded"
-                >
-                  Clear
-                </button>
-              )}
-
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                endIcon={<ArrowRight className="w-4 h-4" />}
-                className="shrink-0"
-              >
-                Search Papers
-              </Button>
-            </div>
-          </form>
+          {/* Main Search Bar with Live Trie Autocomplete */}
+          <div className="max-w-3xl mx-auto mt-6">
+            <SearchBar
+              initialQuery={query}
+              onSearch={handleExampleClick}
+              placeholder="Search 55,000+ papers (e.g. data structures, neural networks, quantum)..."
+              size="lg"
+              autoFocus={true}
+              showAutocomplete={true}
+            />
+          </div>
 
           {/* Example Research Queries */}
           <div className="pt-2 text-center space-y-2.5">
