@@ -19,6 +19,7 @@ def tokenize(text):
     return [t for t in tokens if len(t) <= 40] #discard words longer than 40
 
 #this function fixes extra spaces and \n
+#used in parsing aswell.
 def clean_text(text):
     return " ".join(text.split()) #splits whitespaces
 
