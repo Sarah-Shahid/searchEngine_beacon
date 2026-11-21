@@ -1,5 +1,4 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 
 export default function Button({
@@ -18,19 +17,19 @@ export default function Button({
   ...props
 }) {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 select-none'
+    'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 select-none cursor-pointer'
 
   const variants = {
     primary:
       'bg-slate-900 hover:bg-blue-950 text-white shadow-xs focus-visible:ring-slate-900 border border-slate-800',
     indigo:
-      'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs focus-visible:ring-indigo-600 border border-indigo-700',
+      'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 focus-visible:ring-indigo-500 border border-indigo-500',
     secondary:
-      'bg-slate-100 hover:bg-slate-200 text-slate-800 focus-visible:ring-slate-400 border border-slate-200',
+      'bg-white/10 hover:bg-white/15 text-slate-200 focus-visible:ring-slate-400 border border-white/10',
     outline:
-      'bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-xs focus-visible:ring-slate-400 hover:border-slate-400',
+      'bg-transparent hover:bg-white/10 text-slate-200 border border-white/15 shadow-xs focus-visible:ring-indigo-400',
     ghost:
-      'bg-transparent hover:bg-slate-100 text-slate-600 hover:text-slate-900 focus-visible:ring-slate-400',
+      'bg-transparent hover:bg-white/5 text-slate-400 hover:text-white focus-visible:ring-slate-400',
     danger:
       'bg-rose-600 hover:bg-rose-700 text-white shadow-xs focus-visible:ring-rose-500 border border-rose-700',
   }
@@ -56,17 +55,15 @@ export default function Button({
     </>
   )
 
-  if (to) {
+  if (to || href) {
     return (
-      <Link to={to} className={combinedClasses} {...props}>
-        {content}
-      </Link>
-    )
-  }
-
-  if (href) {
-    return (
-      <a href={href} className={combinedClasses} target="_blank" rel="noopener noreferrer" {...props}>
+      <a
+        href={to || href}
+        className={combinedClasses}
+        target={href?.startsWith('http') ? '_blank' : undefined}
+        rel={href?.startsWith('http') ? 'noopener noreferrer' : undefined}
+        {...props}
+      >
         {content}
       </a>
     )

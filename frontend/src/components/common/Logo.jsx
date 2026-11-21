@@ -1,8 +1,7 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
 import BeaconIcon from './BeaconIcon'
 
-export default function Logo({ size = 'md', showBadge = true, linkTo = '/' }) {
+export default function Logo({ size = 'md', showBadge = true, linkTo = null, onClick }) {
   const sizeClasses = {
     sm: {
       iconSize: 22,
@@ -50,11 +49,23 @@ export default function Logo({ size = 'md', showBadge = true, linkTo = '/' }) {
     </div>
   )
 
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg text-left cursor-pointer"
+      >
+        {content}
+      </button>
+    )
+  }
+
   if (linkTo) {
     return (
-      <Link to={linkTo} className="focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg">
+      <a href={linkTo} className="focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg">
         {content}
-      </Link>
+      </a>
     )
   }
 
