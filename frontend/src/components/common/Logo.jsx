@@ -1,50 +1,27 @@
 import React from 'react'
 import BeaconIcon from './BeaconIcon'
 
-export default function Logo({ size = 'md', showBadge = true, linkTo = null, onClick }) {
-  const sizeClasses = {
-    sm: {
-      iconSize: 22,
-      text: 'text-lg',
-      badge: 'text-[10px] px-1.5 py-0.5',
-    },
-    md: {
-      iconSize: 30,
-      text: 'text-xl',
-      badge: 'text-xs px-2 py-0.5',
-    },
-    lg: {
-      iconSize: 42,
-      text: 'text-3xl sm:text-4xl',
-      badge: 'text-xs px-2.5 py-0.5',
-    },
-  }[size] || {
-    iconSize: 30,
-    text: 'text-xl',
-    badge: 'text-xs px-2 py-0.5',
-  }
+export default function Logo({ size = 'md', orientation = 'horizontal', onClick }) {
+  const isLg = size === 'lg'
+  const isSm = size === 'sm'
+
+  const iconSize = isLg ? 44 : isSm ? 22 : 28
+  const textSize = isLg ? 'text-4xl sm:text-5xl font-extrabold tracking-tight' : isSm ? 'text-lg font-bold' : 'text-2xl font-bold'
 
   const content = (
-    <div className="inline-flex items-center gap-3 group select-none">
-      <div className="relative flex items-center justify-center p-1 rounded-xl bg-gradient-to-br from-slate-900/90 to-blue-950/90 border border-indigo-500/30 shadow-lg shadow-indigo-950/40 transition-transform duration-300 group-hover:scale-105 group-hover:border-indigo-400/60">
-        <BeaconIcon size={sizeClasses.iconSize} className="transition-transform duration-500 group-hover:rotate-45" />
+    <div
+      className={`inline-flex items-center gap-3 select-none ${
+        orientation === 'vertical' ? 'flex-col justify-center' : 'flex-row'
+      }`}
+    >
+      <div className="flex items-center justify-center text-blue-800">
+        <BeaconIcon size={iconSize} color="#1e40af" />
       </div>
 
-      <div className="flex flex-col">
-        <div className="flex items-center gap-2">
-          <span
-            className={`font-black tracking-tight text-white transition-colors ${sizeClasses.text}`}
-          >
-            BEACON
-          </span>
-          {showBadge && (
-            <span
-              className={`font-semibold rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 ${sizeClasses.badge}`}
-            >
-              arXiv Search
-            </span>
-          )}
-        </div>
+      <div className="flex items-center">
+        <span className={`text-slate-900 ${textSize}`}>
+          BEACON
+        </span>
       </div>
     </div>
   )
@@ -54,20 +31,16 @@ export default function Logo({ size = 'md', showBadge = true, linkTo = null, onC
       <button
         type="button"
         onClick={onClick}
-        className="focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg text-left cursor-pointer"
+        className="focus:outline-none rounded cursor-pointer inline-block"
       >
         {content}
       </button>
     )
   }
 
-  if (linkTo) {
-    return (
-      <a href={linkTo} className="focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg">
-        {content}
-      </a>
-    )
-  }
-
-  return content
+  return (
+    <a href="/" className="focus:outline-none rounded inline-block">
+      {content}
+    </a>
+  )
 }

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Search, X, Loader2, Sparkles, ArrowRight } from 'lucide-react'
-import Button from '../common/Button'
+import { Search, X, Loader2 } from 'lucide-react'
 import AutocompleteDropdown from './AutocompleteDropdown'
 import { useDebounce } from '../../hooks/useDebounce'
 import { fetchAutocomplete } from '../../services/searchService'
@@ -8,7 +7,7 @@ import { fetchAutocomplete } from '../../services/searchService'
 export default function SearchBar({
   initialQuery = '',
   onSearch,
-  placeholder = 'Search 55,000+ research papers by topic, title, author, or category...',
+  placeholder = 'Search research papers (e.g. data structures, neural networks)...',
   isLoading = false,
   autoFocus = false,
   showAutocomplete = true,
@@ -139,13 +138,13 @@ export default function SearchBar({
           e.preventDefault()
           handleSubmit()
         }}
-        className="relative flex items-center w-full rounded-2xl glowing-search-box p-1.5 sm:p-2 transition-all"
+        className="relative flex items-center w-full bg-white rounded-full border border-slate-300 shadow-sm hover:border-slate-400 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all px-4 py-2"
       >
-        <div className="pl-3.5 pr-2 text-indigo-400 flex items-center pointer-events-none">
+        <div className="text-slate-400 mr-2.5 flex items-center pointer-events-none">
           {isLoadingSuggestions || isLoading ? (
-            <Loader2 className="w-5 h-5 text-sky-400 animate-spin" />
+            <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
           ) : (
-            <Search className="w-5 h-5 text-sky-400" />
+            <Search className="w-5 h-5 text-slate-400" />
           )}
         </div>
 
@@ -168,34 +167,30 @@ export default function SearchBar({
           placeholder={placeholder}
           autoFocus={autoFocus}
           disabled={isLoading}
-          className="flex-1 bg-transparent border-none text-white placeholder:text-slate-400 text-sm sm:text-base focus:outline-none py-2 px-2"
+          className="flex-1 bg-transparent border-none text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none py-1.5"
           autoComplete="off"
           spellCheck="false"
         />
 
-        <div className="flex items-center gap-1.5 pr-1.5">
+        <div className="flex items-center gap-1.5 ml-2">
           {query && !isLoading && (
             <button
               type="button"
               onClick={handleClear}
-              className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
               title="Clear search query"
             >
               <X className="w-4 h-4" />
             </button>
           )}
 
-          <Button
+          <button
             type="submit"
-            variant="indigo"
-            size="md"
             disabled={isLoading || !query.trim()}
-            isLoading={isLoading}
-            endIcon={<ArrowRight className="w-4 h-4" />}
-            className="rounded-xl px-4 py-2 font-semibold shadow-md shadow-indigo-600/30"
+            className="bg-blue-800 hover:bg-blue-900 disabled:opacity-40 disabled:hover:bg-blue-800 text-white rounded-full px-5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
             Search
-          </Button>
+          </button>
         </div>
       </form>
 

@@ -6,15 +6,8 @@ import {
   FileCode,
   FileText,
   ExternalLink,
-  Calendar,
-  User,
-  History,
-  Layers,
   BookOpen,
-  Sparkles,
 } from 'lucide-react'
-import Button from '../common/Button'
-import Badge, { getCategoryBadgeVariant } from '../common/Badge'
 import { useToast } from '../common/Toast'
 
 export default function PaperDetailModal({ paper, isOpen, onClose }) {
@@ -36,8 +29,6 @@ export default function PaperDetailModal({ paper, isOpen, onClose }) {
     num_versions = 1,
   } = paper
 
-  const categoryList = (categories || '').split(/\s+/).filter(Boolean)
-
   const handleCopyId = () => {
     navigator.clipboard.writeText(id)
     setCopiedId(true)
@@ -56,7 +47,7 @@ export default function PaperDetailModal({ paper, isOpen, onClose }) {
   year={${year}},
   eprint={${id}},
   archivePrefix={arXiv},
-  primaryClass={${categoryList[0] || 'cs.AI'}}
+  primaryClass={${(categories || '').split(' ')[0] || 'cs.AI'}}
 }`
   }
 
@@ -69,151 +60,112 @@ export default function PaperDetailModal({ paper, isOpen, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto glass-panel rounded-2xl border border-indigo-500/30 p-6 sm:p-8 shadow-2xl text-slate-100 space-y-6"
+        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xl text-slate-900 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/10">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-900 border border-indigo-500/40 text-sky-300 font-mono text-xs font-semibold">
-              <span>arXiv:{id}</span>
-              <button
-                type="button"
-                onClick={handleCopyId}
-                className="text-slate-400 hover:text-white p-0.5 rounded transition-colors"
-                title="Copy ID"
-              >
-                {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+              arXiv:{id}
             </span>
-
-            {categoryList.map((cat) => (
-              <Badge key={cat} variant={getCategoryBadgeVariant(cat)} size="md">
-                {cat}
-              </Badge>
-            ))}
-
-            <span className="text-xs text-indigo-300/80 font-mono ml-2">
-              Doc #{doc_id}
-            </span>
+            {categories && (
+              <span className="text-xs text-slate-500 font-mono">
+                [{categories}]
+              </span>
+            )}
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Paper Title */}
-        <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug">
+        {/* Title */}
+        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
           {title}
         </h2>
 
         {/* Authors */}
         {authors && (
-          <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 flex items-start gap-3 text-xs">
-            <User className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">
-                Authors &amp; Contributors
-              </div>
-              <div className="text-slate-200 font-medium text-sm mt-0.5">
-                {authors}
-              </div>
-            </div>
+          <div className="text-sm text-emerald-800 font-medium">
+            {authors}
           </div>
         )}
 
-        {/* Metadata Details */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-          <div className="p-3 rounded-lg bg-white/5 border border-white/5">
-            <span className="text-slate-400 block text-[11px]">Updated Date:</span>
-            <span className="font-medium text-white flex items-center gap-1.5 mt-0.5">
-              <Calendar className="w-3.5 h-3.5 text-indigo-400" />
-              {update_date || 'N/A'}
-            </span>
-          </div>
-
-          <div className="p-3 rounded-lg bg-white/5 border border-white/5">
-            <span className="text-slate-400 block text-[11px]">Submission Versions:</span>
-            <span className="font-medium text-white flex items-center gap-1.5 mt-0.5">
-              <History className="w-3.5 h-3.5 text-indigo-400" />
-              {num_versions} Version{num_versions > 1 ? 's' : ''}
-            </span>
-          </div>
-
-          <div className="p-3 rounded-lg bg-white/5 border border-white/5 col-span-2 sm:col-span-1">
-            <span className="text-slate-400 block text-[11px]">Relevance Score:</span>
-            <span className="font-semibold text-sky-400 font-mono flex items-center gap-1.5 mt-0.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              {score ? score.toFixed(1) : 'Ranked'}
-            </span>
-          </div>
+        {/* Date and versions */}
+        <div className="text-xs text-slate-500 flex items-center gap-3">
+          {update_date && <span>Updated: {update_date}</span>}
+          <span>&bull;</span>
+          <span>Versions: {num_versions}</span>
+          {score !== undefined && (
+            <>
+              <span>&bull;</span>
+              <span>Relevance Score: {score.toFixed(1)}</span>
+            </>
+          )}
         </div>
 
-        {/* Full Abstract */}
-        <div className="space-y-2">
-          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Full Abstract</span>
+        {/* Abstract */}
+        <div className="space-y-1.5 pt-2">
+          <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
+            Abstract
           </h3>
-          <div className="p-5 rounded-xl bg-slate-900/80 border border-white/10 text-slate-300 text-sm leading-relaxed whitespace-pre-line font-serif">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm leading-relaxed whitespace-pre-line">
             {abstract}
           </div>
         </div>
 
-        {/* Bottom Actions */}
-        <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
+        {/* Actions */}
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
               onClick={handleCopyBibtex}
-              startIcon={
-                copiedBibtex ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <FileCode className="w-3.5 h-3.5 text-indigo-400" />
-              }
-              className="bg-white/5 border-white/20 text-slate-200 hover:bg-white/10 hover:border-white/30"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              {copiedBibtex ? 'BibTeX Copied' : 'Cite as BibTeX'}
-            </Button>
+              {copiedBibtex ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <FileCode className="w-3.5 h-3.5 text-slate-500" />}
+              <span>{copiedBibtex ? 'BibTeX Copied' : 'Cite as BibTeX'}</span>
+            </button>
 
-            <Button
-              variant="outline"
-              size="sm"
+            <button
+              type="button"
               onClick={handleCopyId}
-              startIcon={<Copy className="w-3.5 h-3.5 text-slate-400" />}
-              className="bg-white/5 border-white/20 text-slate-200 hover:bg-white/10 hover:border-white/30"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              Copy arXiv ID
-            </Button>
+              <Copy className="w-3.5 h-3.5 text-slate-500" />
+              <span>Copy ID</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
+            <a
               href={`https://arxiv.org/abs/${id}`}
-              endIcon={<ExternalLink className="w-3 h-3" />}
-              className="bg-white/10 text-white hover:bg-white/20 border-white/10"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium inline-flex items-center gap-1 transition-colors"
             >
-              arXiv.org
-            </Button>
+              <span>arXiv</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
 
-            <Button
-              variant="indigo"
-              size="sm"
+            <a
               href={`https://arxiv.org/pdf/${id}.pdf`}
-              startIcon={<FileText className="w-3.5 h-3.5" />}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white font-medium inline-flex items-center gap-1.5 transition-colors"
             >
-              Download PDF
-            </Button>
+              <FileText className="w-3.5 h-3.5" />
+              <span>Download PDF</span>
+            </a>
           </div>
         </div>
       </div>
