@@ -15,7 +15,7 @@ def collect_doc_freq(docs_path):
             doc = json.loads(line)
 
             #set() removes duplicates inside one paper, so a word used 10 times in one abstract still counts as 1 paper.
-            words = set(tokenize(doc["title"] + " " + doc["abstract"]))
+            words = set(tokenize(doc["title"])) | set(tokenize(doc["abstract"]))
             for w in words: 
                 doc_freq[w] = doc_freq.get(w, 0) + 1  #this line counts the frequency of each word, 
                 #the current count, or 0 if we've never seen this word, plus one
