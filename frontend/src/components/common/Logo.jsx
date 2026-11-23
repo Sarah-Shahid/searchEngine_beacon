@@ -1,33 +1,25 @@
 import React from 'react'
 import BeaconIcon from './BeaconIcon'
 
-export default function Logo({ size = 'md', subtitle, onClick, className = '' }) {
+export default function Logo({ size = 'md', onClick, className = '' }) {
   const isLg = size === 'lg'
   const isSm = size === 'sm'
 
-  const iconSize = isLg ? 46 : isSm ? 22 : 28
+  const iconSize = isLg ? 62 : isSm ? 28 : 36
   const titleClasses = isLg
-    ? 'text-4xl sm:text-5xl font-black tracking-tight text-slate-900'
+    ? 'text-4xl sm:text-5xl font-black tracking-tight text-[#0c2856]'
     : isSm
-    ? 'text-lg font-bold tracking-tight text-slate-900'
-    : 'text-2xl font-bold tracking-tight text-slate-900'
+    ? 'text-lg font-bold tracking-tight text-[#0c2856]'
+    : 'text-2xl font-bold tracking-tight text-[#0c2856]'
 
   const content = (
-    <div className={`inline-flex flex-col items-center select-none ${className}`}>
-      <div className="inline-flex items-center gap-3">
-        <div className="flex items-center justify-center shrink-0">
-          <BeaconIcon size={iconSize} />
-        </div>
-        <span className={titleClasses}>
-          BEACON
-        </span>
+    <div className={`inline-flex items-center gap-3.5 select-none ${className}`}>
+      <div className="flex items-center justify-center shrink-0">
+        <BeaconIcon size={iconSize} />
       </div>
-
-      {subtitle && (
-        <span className="text-xs sm:text-sm font-medium text-slate-500 tracking-normal mt-1.5 text-center">
-          {subtitle}
-        </span>
-      )}
+      <span className={titleClasses}>
+        BEACON
+      </span>
     </div>
   )
 

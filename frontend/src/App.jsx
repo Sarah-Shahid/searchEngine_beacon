@@ -34,7 +34,7 @@ function MainContent() {
         }
       })
       .catch((e) => {
-        console.warn('[Corpus Stats] Using local fallback stats', e)
+        console.warn('[Corpus Stats] Using fallback catalog stats', e)
       })
   }, [])
 
@@ -91,14 +91,11 @@ function MainContent() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between font-sans selection:bg-blue-100 selection:text-blue-900">
-      {/* Unified Professional Header */}
+      {/* Clean Minimal Header (NUST SEECS pill removed from top left) */}
       <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center shrink-0">
             <Logo size="sm" onClick={handleResetHome} />
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-semibold text-slate-500 border border-slate-200/80">
-              NUST SEECS
-            </span>
           </div>
 
           {/* Active Search Top Bar (when viewing results) */}
@@ -146,22 +143,12 @@ function MainContent() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 flex flex-col items-center justify-center">
-        {/* VIEW 1: Premium Center Homepage (before searching) */}
+        {/* VIEW 1: Pure, Elegant Homepage (Clean & Uncluttered) */}
         {!hasSearched && (
-          <div className="w-full max-w-2xl mx-auto py-10 sm:py-16 flex flex-col items-center text-center space-y-6">
-            {/* Academic Course Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-slate-100 border border-slate-200/90 text-[11px] font-semibold text-slate-600 shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
-              <span>NUST SEECS &bull; CS 250 Data Structures and Algorithms</span>
-            </div>
-
-            {/* Redesigned BEACON Logo & Subtitle */}
-            <div className="py-1">
-              <Logo
-                size="lg"
-                subtitle="Advanced Research Paper Search Engine"
-                onClick={handleResetHome}
-              />
+          <div className="w-full max-w-2xl mx-auto py-12 sm:py-20 flex flex-col items-center text-center space-y-7">
+            {/* BEACON Brand with New Lighthouse "B" Icon */}
+            <div className="py-2">
+              <Logo size="lg" onClick={handleResetHome} />
             </div>
 
             {/* ONLY ONE Mode Selector - Segmented Control */}
@@ -203,7 +190,7 @@ function MainContent() {
 
             {/* Dynamic View: Search vs Upload Document */}
             {activeTab === 'search' ? (
-              <div className="w-full space-y-3">
+              <div className="w-full">
                 {/* Single Search Bar with ONE search button inside */}
                 <SearchBar
                   initialQuery={query}
@@ -211,19 +198,6 @@ function MainContent() {
                   isLoading={isLoading}
                   autoFocus={true}
                 />
-
-                {/* Minimal keyboard navigation hint - NO duplicate buttons */}
-                <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 select-none pt-1">
-                  <span>
-                    Press{' '}
-                    <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] text-slate-600 font-semibold">
-                      Enter ↵
-                    </kbd>{' '}
-                    to search
-                  </span>
-                  <span>&bull;</span>
-                  <span>Trie Prefix Autocomplete Enabled</span>
-                </div>
               </div>
             ) : (
               /* Upload Mode - Replaces the search interface */
@@ -245,7 +219,7 @@ function MainContent() {
             {isLoading && (
               <div className="py-20 text-center space-y-2.5">
                 <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
-                <p className="text-xs text-slate-500 font-medium">Querying inverted index...</p>
+                <p className="text-xs text-slate-500 font-medium">Querying research index...</p>
               </div>
             )}
 
@@ -294,11 +268,11 @@ function MainContent() {
         )}
       </main>
 
-      {/* Redesigned Academic Footer */}
+      {/* Clean Academic Footer */}
       <footer className="border-t border-slate-200 bg-white py-4 sm:py-5 text-xs text-slate-500">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
-            <span className="font-bold text-slate-800">BEACON</span>
+            <span className="font-bold text-[#0c2856]">BEACON</span>
             <span className="text-slate-300">&bull;</span>
             <span>CS 250 Data Structures and Algorithms</span>
             <span className="text-slate-300">&bull;</span>
