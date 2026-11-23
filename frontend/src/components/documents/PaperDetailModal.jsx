@@ -96,7 +96,7 @@ export default function PaperDetailModal({ paper, isOpen, onClose }) {
 
         {/* Authors */}
         {authors && (
-          <div className="text-sm text-emerald-800 font-medium">
+          <div className="text-sm text-slate-700 font-medium">
             {authors}
           </div>
         )}
@@ -161,7 +161,7 @@ export default function PaperDetailModal({ paper, isOpen, onClose }) {
               href={`https://arxiv.org/pdf/${id}.pdf`}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white font-medium inline-flex items-center gap-1.5 transition-colors"
+              className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium inline-flex items-center gap-1.5 transition-colors shadow-2xs"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Download PDF</span>

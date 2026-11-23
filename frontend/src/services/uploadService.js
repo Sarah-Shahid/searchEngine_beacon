@@ -55,10 +55,10 @@ export async function uploadDocumentsFile(file, onProgress) {
     throw new Error('Please select a file to upload.')
   }
 
-  const allowedExtensions = ['.json', '.jsonl', '.txt']
+  const allowedExtensions = ['.json', '.jsonl', '.txt', '.pdf']
   const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
   if (!allowedExtensions.includes(ext)) {
-    throw new Error(`Unsupported file type: ${ext}. Please upload a .json, .jsonl, or .txt file.`)
+    throw new Error(`Unsupported file type: ${ext}. Please upload a .json, .jsonl, .txt, or .pdf file.`)
   }
 
   const formData = new FormData()
@@ -126,11 +126,25 @@ async function mockFileUpload(file, onProgress) {
     await new Promise((r) => setTimeout(r, 80))
   }
 
-  const text = await file.text()
   const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
   const addedIds = []
 
-  if (ext === '.txt') {
+  if (ext === '.pdf') {
+    const cleanTitle = file.name.replace(/\.pdf$/i, '').replace(/[-_]/g, ' ')
+    const newDocId = nextMockDocId++
+    addedIds.push(newDocId)
+    MOCK_PAPERS.unshift({
+      doc_id: newDocId,
+      id: `2411.${newDocId}`,
+      title: cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1),
+      abstract: `Indexed PDF research paper: ${file.name}. Document parsed and indexed into the BEACON full-text search catalog.`,
+      categories: 'cs.AI',
+      authors: 'Uploaded Research Document',
+      update_date: new Date().toISOString().split('T')[0],
+      num_versions: 1,
+    })
+  } else if (ext === '.txt') {
+    const text = await file.text()
     const lines = text.split('\n')
     const title = (lines[0] || 'Untitled Document').trim()
     const abstract = lines.slice(1).join('\n').trim() || 'No abstract content provided.'

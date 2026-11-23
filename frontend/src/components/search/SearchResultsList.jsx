@@ -91,7 +91,7 @@ export default function SearchResultsList({
                 <button
                   type="button"
                   onClick={() => setSelectedPaper(paper)}
-                  className="text-blue-800 hover:text-blue-950 hover:underline text-left cursor-pointer font-bold"
+                  className="text-blue-600 hover:text-blue-800 hover:underline text-left cursor-pointer font-bold transition-colors"
                 >
                   <HighlightText text={paper.title} query={query} expandedTerms={expandedTerms} />
                 </button>
@@ -130,7 +130,7 @@ export default function SearchResultsList({
                 <button
                   type="button"
                   onClick={() => setSelectedPaper(paper)}
-                  className="inline-flex items-center gap-1 text-blue-800 hover:text-blue-950 font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium cursor-pointer transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>Abstract &amp; Citation</span>
@@ -140,7 +140,7 @@ export default function SearchResultsList({
                   href={`https://arxiv.org/pdf/${paper.id}.pdf`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-slate-600 hover:text-blue-800 font-medium"
+                  className="inline-flex items-center gap-1 text-slate-600 hover:text-blue-600 font-medium transition-colors"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>[PDF]</span>
@@ -150,7 +150,7 @@ export default function SearchResultsList({
                   href={`https://arxiv.org/abs/${paper.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 ml-auto"
+                  className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 ml-auto transition-colors"
                 >
                   <span>arXiv</span>
                   <ExternalLink className="w-3 h-3" />
@@ -191,7 +191,7 @@ export default function SearchResultsList({
                   onClick={() => handlePageClick(p)}
                   className={`min-w-8 h-8 px-2 text-xs font-medium rounded transition-colors ${
                     isCurrent
-                      ? 'bg-blue-800 text-white font-bold'
+                      ? 'bg-blue-600 text-white font-bold shadow-2xs'
                       : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                   }`}
                 >

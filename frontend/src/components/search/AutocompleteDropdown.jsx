@@ -1,5 +1,5 @@
 import React from 'react'
-import { Search, CornerDownLeft } from 'lucide-react'
+import { Search } from 'lucide-react'
 
 export default function AutocompleteDropdown({
   suggestions = [],
@@ -29,7 +29,7 @@ export default function AutocompleteDropdown({
     return (
       <span className="truncate">
         {before}
-        <strong className="text-blue-800 font-bold">
+        <strong className="text-blue-600 font-bold">
           {matched}
         </strong>
         {after}
@@ -41,13 +41,13 @@ export default function AutocompleteDropdown({
     <div
       role="listbox"
       aria-label="Search suggestions"
-      className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden z-50 text-left py-1"
+      className="absolute top-full left-0 right-0 mt-2 bg-white rounded-xl border border-slate-200/90 shadow-lg overflow-hidden z-50 text-left py-1"
     >
       {/* Loading state */}
       {isLoading && (
         <div className="p-3 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-          <div className="w-3.5 h-3.5 border-2 border-blue-700 border-t-transparent rounded-full animate-spin" />
-          <span>Searching...</span>
+          <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <span>Searching index...</span>
         </div>
       )}
 
@@ -67,18 +67,18 @@ export default function AutocompleteDropdown({
                 }}
                 className={`flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-slate-100 text-blue-900 font-medium'
+                    ? 'bg-blue-50/70 text-blue-900 font-medium'
                     : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Search className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-blue-800' : 'text-slate-400'}`} />
+                  <Search className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-blue-600' : 'text-slate-400'}`} />
                   {renderHighlighted(suggestion)}
                 </div>
 
                 {isSelected && (
                   <span className="text-[11px] text-slate-400 font-mono hidden sm:inline-block">
-                    Enter
+                    Enter ↵
                   </span>
                 )}
               </li>

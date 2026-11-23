@@ -6,10 +6,10 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  Hash,
+  FolderOpen,
 } from 'lucide-react'
 import { useToast } from '../common/Toast'
-import { uploadDocumentsFile, addDocumentManual } from '../../services/uploadService'
+import { uploadDocumentsFile } from '../../services/uploadService'
 
 export default function UploadTab({ onDocumentAdded }) {
   const toast = useToast()
@@ -39,12 +39,12 @@ export default function UploadTab({ onDocumentAdded }) {
     const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
 
     if (!validExts.includes(ext)) {
-      setError(`Invalid format "${ext}". Supports .json, .jsonl, .txt, and .pdf files.`)
+      setError(`Invalid file format "${ext}". Supported formats: .json, .jsonl, .txt, .pdf`)
       return
     }
 
     if (file.size > 50 * 1024 * 1024) {
-      setError('File exceeds 50 MB safety limit.')
+      setError('File exceeds the 50 MB maximum upload limit.')
       return
     }
 
@@ -56,21 +56,20 @@ export default function UploadTab({ onDocumentAdded }) {
 
     setIsUploading(true)
     setError(null)
-    setUploadProgress(20)
+    setUploadProgress(15)
 
     try {
-      setTimeout(() => setUploadProgress(60), 300)
-      setTimeout(() => setUploadProgress(85), 600)
-
-      const res = await uploadDocumentsFile(selectedFile)
+      const res = await uploadDocumentsFile(selectedFile, (percent) => {
+        setUploadProgress(percent)
+      })
 
       setUploadProgress(100)
       setResult(res)
-      toast.success(`Indexed ${res.count} document${res.count > 1 ? 's' : ''}!`)
+      toast.success(`Successfully indexed ${res.count} document${res.count > 1 ? 's' : ''}!`)
       if (onDocumentAdded) onDocumentAdded()
     } catch (err) {
       console.error('[UploadTab] Upload failed:', err)
-      setError(err.message || 'File upload failed.')
+      setError(err.message || 'File upload failed. Please try again.')
       toast.error('Upload failed')
     } finally {
       setIsUploading(false)
@@ -78,9 +77,9 @@ export default function UploadTab({ onDocumentAdded }) {
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-6 text-left">
+    <div className="w-full max-w-xl mx-auto space-y-4 text-left">
       {!result ? (
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+        <div className="bg-white p-6 sm:p-7 rounded-2xl border border-slate-200/90 shadow-xs space-y-5">
           <input
             ref={fileInputRef}
             type="file"
@@ -91,8 +90,10 @@ export default function UploadTab({ onDocumentAdded }) {
               }
             }}
             className="hidden"
+            aria-label="Upload document file"
           />
 
+          {/* Drag & Drop Area */}
           <div
             onDragOver={(e) => {
               e.preventDefault()
@@ -112,28 +113,37 @@ export default function UploadTab({ onDocumentAdded }) {
             onClick={() => fileInputRef.current?.click()}
             className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all ${
               isDragging
-                ? 'border-blue-600 bg-blue-50'
+                ? 'border-blue-500 bg-blue-50/50 scale-[0.99]'
                 : selectedFile
-                ? 'border-blue-600 bg-blue-50/30'
-                : 'border-slate-300 hover:border-slate-400 bg-slate-50'
+                ? 'border-blue-400 bg-blue-50/20'
+                : 'border-slate-300 hover:border-blue-400 bg-slate-50/60 hover:bg-slate-50'
             }`}
           >
-            <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-800 flex items-center justify-center mx-auto mb-3">
+            <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 shadow-2xs">
               <UploadCloud className="w-6 h-6" />
             </div>
+
             <p className="text-sm font-semibold text-slate-800">
-              Drag &amp; drop document files or click to browse
+              Drag &amp; drop document files here
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              Supports .pdf, .txt, .json, and .jsonl (up to 50 MB)
+              or <span className="text-blue-600 font-semibold underline underline-offset-2">browse from your computer</span>
             </p>
+
+            <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200/80 text-[11px] text-slate-600">
+              <span>Formats: <strong>.json, .jsonl, .txt, .pdf</strong></span>
+              <span>&bull;</span>
+              <span>Max: <strong>50 MB</strong></span>
+            </div>
           </div>
 
           {/* Selected File Card */}
           {selectedFile && (
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <FileText className="w-5 h-5 text-blue-800 shrink-0" />
+                <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-slate-900 truncate">
                     {selectedFile.name}
@@ -147,8 +157,13 @@ export default function UploadTab({ onDocumentAdded }) {
               {!isUploading && (
                 <button
                   type="button"
-                  onClick={() => setSelectedFile(null)}
-                  className="p-1 text-slate-400 hover:text-slate-600 rounded"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setSelectedFile(null)
+                  }}
+                  className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-full transition-colors"
+                  title="Remove file"
+                  aria-label="Remove selected file"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -160,52 +175,55 @@ export default function UploadTab({ onDocumentAdded }) {
           {isUploading && (
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-slate-600">
-                <span>Indexing document...</span>
-                <span className="font-mono font-semibold">{uploadProgress}%</span>
+                <span>Indexing research document...</span>
+                <span className="font-mono font-semibold text-blue-600">{uploadProgress}%</span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                 <div
-                  className="h-full bg-blue-800 transition-all duration-300 rounded-full"
+                  className="h-full bg-blue-600 transition-all duration-300 rounded-full"
                   style={{ width: `${uploadProgress}%` }}
                 />
               </div>
             </div>
           )}
 
+          {/* Error Message */}
           {error && (
-            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>{error}</span>
             </div>
           )}
 
-          <div className="flex justify-end pt-2">
+          {/* Primary Action Button */}
+          <div>
             <button
               type="button"
               disabled={!selectedFile || isUploading}
               onClick={handleUpload}
-              className="bg-blue-800 hover:bg-blue-900 disabled:opacity-40 text-white rounded-lg px-5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-2"
+              className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-40 disabled:hover:bg-blue-600 text-white rounded-xl py-2.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer disabled:cursor-not-allowed shadow-2xs hover:shadow-xs flex items-center justify-center gap-2"
             >
               <UploadCloud className="w-4 h-4" />
-              <span>Upload &amp; Index</span>
+              <span>{isUploading ? 'Indexing Document...' : 'Index Document into BEACON'}</span>
             </button>
           </div>
         </div>
       ) : (
         /* Result Confirmation */
-        <div className="bg-white p-8 text-center rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+        <div className="bg-white p-8 text-center rounded-2xl border border-slate-200/90 shadow-xs space-y-4">
+          <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto shadow-2xs">
             <CheckCircle2 className="w-6 h-6" />
           </div>
+
           <h3 className="text-lg font-bold text-slate-900">
-            {result.count} Document{result.count > 1 ? 's' : ''} Successfully Added
+            {result.count} Document{result.count > 1 ? 's' : ''} Successfully Indexed
           </h3>
           <p className="text-xs text-slate-600">
-            Processed in <span className="font-mono font-semibold text-slate-900">{result.took_ms} ms</span>.
+            Processed and added to index in <span className="font-mono font-semibold text-slate-900">{result.took_ms} ms</span>.
           </p>
 
           {result.added && result.added.length > 0 && (
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 max-w-sm mx-auto text-left space-y-1.5">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 max-w-sm mx-auto text-left space-y-1.5">
               <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider block">
                 Assigned Document IDs:
               </span>
@@ -229,10 +247,10 @@ export default function UploadTab({ onDocumentAdded }) {
                 setSelectedFile(null)
                 setResult(null)
               }}
-              className="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Upload Another Document</span>
+              <span>Index Another Document</span>
             </button>
           </div>
         </div>
