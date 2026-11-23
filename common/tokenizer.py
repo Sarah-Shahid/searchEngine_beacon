@@ -21,7 +21,7 @@ def tokenize(text):
 #this function fixes extra spaces and \n
 #used in parsing aswell.
 def clean_text(text):
-    return " ".join(text.split()) #splits whitespaces
+    return " ".join(text.split()) #splits whitespaces, then joins by single space.
 
 if __name__ == "__main__":
     print(tokenize("Fast, Sorting!  Schrödinger's algorithms for $O(n \\log n)$ data."))

@@ -1,4 +1,4 @@
-from common.tokenizer import clean_text
+from common.tokenizer import clean_text  #importing a function from another folder
 import os
 import struct
 import json
@@ -14,7 +14,7 @@ def read_dataset(path):
                 #With yield, we read one paper, process it, write the result, and forget it for efficient memeory use.
 
 
-#builds the document file with docIDSand also the offset file for searching 
+#builds the document file with docIDS and also the offset file for searching 
 def build_doc_store(dataset_path, out_dir):
     os.makedirs(out_dir, exist_ok=True)                      #make the folder if missing
     docs_path = os.path.join(out_dir, "docs.jsonl")         
