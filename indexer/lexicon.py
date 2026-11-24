@@ -30,7 +30,8 @@ def write_lexicon(doc_freq, out_path):
             f.write(f"{word}\t{word_id}\t{doc_freq[word]}\n") #format of the text in .tsv file
     return len(words)
 
-#reads back to dictionnary
+#reads lexicon.tsv into a word --> wordID, doc_frequency dictionary
+#this is used to make forward index
 def load_lexicon(path):
     lexicon = {}                                  # word -> (word_id, doc_freq)
     with open(path, "r", encoding="utf-8") as f:
