@@ -1,3 +1,7 @@
+#Every paper in docs.jsonl keeps its original arXiv ID ("1104.1651"). 
+#The link to the paper is built from it: which is shown in results
+#https://arxiv.org/abs/1104.1651
+
 from common.tokenizer import clean_text  #importing a function from another folder
 import os
 import struct
