@@ -1,0 +1,40 @@
+BEACON benchmark
+papers indexed  : 55000
+startup         : 0.89 s
+semantic search : ON
+runs per query  : 5 (after 1 warm-up)
+
+QUERY SPEED
+words | query                                        | results |  avg ms |  max ms | limit | result
+--------------------------------------------------------------------------------------------------
+1     | quantum                                      |   13276 |    52.0 |    53.3 |   500 | PASS
+1     | algorithm                                    |    4326 |    40.1 |    43.7 |   500 | PASS
+1     | the                                          |   54560 |   100.3 |   107.5 |   500 | PASS
+2     | neural network                               |     156 |    33.7 |    35.8 |  1500 | PASS
+2     | quantum computing                            |     467 |    53.0 |    54.0 |  1500 | PASS
+2     | of the                                       |   54021 |   154.1 |   158.3 |  1500 | PASS
+3     | data structures algorithms                   |     316 |    68.4 |    73.0 |  1500 | PASS
+3     | deep learning models                         |       9 |    20.1 |    21.6 |  1500 | PASS
+3     | of the and                                   |   50343 |   208.6 |   222.2 |  1500 | PASS
+4     | fast sorting algorithms analysis             |       1 |    26.5 |    27.6 |  1500 | PASS
+4     | quantum error correction codes               |      27 |    35.2 |    40.1 |  1500 | PASS
+4     | of the and in                                |   46122 |   257.6 |   263.2 |  1500 | PASS
+5     | graph neural network node classification     |       0 |    18.6 |    20.0 |  1500 | PASS
+5     | quantum machine learning algorithms analysis |       6 |    47.4 |    49.1 |  1500 | PASS
+5     | of the and in a                              |   42658 |   314.8 |   330.1 |  1500 | PASS
+
+AUTOCOMPLETE
+autocomplete load: 1.36 s
+  prefix 'a'            avg   0.01 ms  max   0.06 ms  limit 100  PASS
+  prefix 'al'           avg   0.00 ms  max   0.01 ms  limit 100  PASS
+  prefix 'alg'          avg   0.00 ms  max   0.00 ms  limit 100  PASS
+  prefix 'quant'        avg   0.00 ms  max   0.00 ms  limit 100  PASS
+  prefix 'data str'     avg   0.00 ms  max   0.01 ms  limit 100  PASS
+  prefix 'neural net'   avg   0.01 ms  max   0.01 ms  limit 100  PASS
+
+MEMORY
+  RAM in use (index reader + search + GloVe + autocomplete): 168 MB  limit 2048 MB  PASS
+
+Not measured here: indexing one new paper (< 1 minute), because the add-document feature is not built yet.
+
+ALL CHECKS PASSED
