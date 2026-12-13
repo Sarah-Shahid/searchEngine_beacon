@@ -15,6 +15,7 @@ WEIGHTS = {
     "date": 1.0,       # W_DATE
     "versions": 0.5,   # W_VER
     "category": 1.0,   # W_CAT
+    "semantic": 0.3,   # weight of similar word compared with exact word
 }
 
 #idf function is inverse document frequency. It tells how rare or special a word is.
