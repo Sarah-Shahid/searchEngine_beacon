@@ -1,7 +1,108 @@
 import React from 'react'
+import katex from 'katex'
+
+const KATEX_OPTIONS = {
+  throwOnError: false,
+  strict: false,
+  trust: false,
+  errorColor: 'inherit',
+  macros: {
+    '\\Ext': '\\operatorname{Ext}',
+    '\\Hom': '\\operatorname{Hom}',
+    '\\End': '\\operatorname{End}',
+    '\\Ker': '\\operatorname{Ker}',
+    '\\Spec': '\\operatorname{Spec}',
+    '\\Sym': '\\operatorname{Sym}',
+    '\\Tr': '\\operatorname{Tr}',
+    '\\tr': '\\operatorname{tr}',
+    '\\Q': '\\mathrm{Q}',
+    '\\R': '\\mathbb{R}',
+    '\\C': '\\mathbb{C}',
+    '\\Z': '\\mathbb{Z}',
+    '\\N': '\\mathbb{N}',
+  },
+}
 
 /**
- * Highlight matched query tokens inside text snippets without dangerous HTML injection.
+ * Split text into alternating plain-text and `$...$` / `$$...$$` LaTeX segments.
+ */
+function splitMathSegments(input) {
+  const str = String(input)
+  const segments = []
+  let i = 0
+  let plainStart = 0
+  const n = str.length
+
+  while (i < n) {
+    if (str[i] === '\\' && i + 1 < n && str[i + 1] === '$') {
+      i += 2
+      continue
+    }
+
+    if (str[i] === '$') {
+      const delim = str[i + 1] === '$' ? '$$' : '$'
+      const dlen = delim.length
+      let j = i + dlen
+      let found = -1
+
+      while (j < n) {
+        if (str[j] === '\\' && j + 1 < n && str[j + 1] === '$') {
+          j += 2
+          continue
+        }
+        if (delim === '$$' ? str[j] === '$' && str[j + 1] === '$' : str[j] === '$') {
+          found = j
+          break
+        }
+        j += 1
+      }
+
+      if (found !== -1) {
+        const formula = str.slice(i + dlen, found).trim()
+        if (formula.length > 0) {
+          if (i > plainStart) {
+            segments.push({ type: 'text', value: str.slice(plainStart, i) })
+          }
+          segments.push({ type: 'math', value: formula, displayMode: delim === '$$' })
+          i = found + dlen
+          plainStart = i
+          continue
+        }
+      }
+    }
+
+    i += 1
+  }
+
+  if (plainStart < n) {
+    segments.push({ type: 'text', value: str.slice(plainStart) })
+  }
+
+  return segments
+}
+
+function renderPlainTokens(text, tokens, pattern, keyPrefix) {
+  if (!tokens.length || !pattern) {
+    return text
+  }
+
+  const parts = text.split(pattern)
+  return parts.map((part, idx) =>
+    tokens.includes(part.toLowerCase()) ? (
+      <mark
+        key={`${keyPrefix}-${idx}`}
+        className="bg-amber-200/70 text-ink-900 font-semibold px-0.5 rounded-xs"
+      >
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>
+    )
+  )
+}
+
+/**
+ * Render LaTeX `$...$` math via KaTeX and highlight matched query tokens inside plain-text segments.
  */
 export function HighlightedText({ text = '', query = '' }) {
   if (!text) return null
@@ -14,30 +115,51 @@ export function HighlightedText({ text = '', query = '' }) {
     )
   ).filter((t) => t.length >= 2)
 
-  if (tokens.length === 0) {
-    return <>{text}</>
-  }
+  const pattern =
+    tokens.length > 0
+      ? new RegExp(
+          `(${tokens
+            .slice()
+            .sort((a, b) => b.length - a.length)
+            .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .join('|')})`,
+          'gi'
+        )
+      : null
 
-  const escaped = tokens
-    .sort((a, b) => b.length - a.length)
-    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const pattern = new RegExp(`(${escaped.join('|')})`, 'gi')
-  const parts = String(text).split(pattern)
+  const segments = splitMathSegments(text)
 
   return (
     <>
-      {parts.map((part, idx) =>
-        tokens.includes(part.toLowerCase()) ? (
-          <mark
-            key={idx}
-            className="bg-amber-200/70 text-ink-900 font-semibold px-0.5 rounded-xs"
-          >
-            {part}
-          </mark>
-        ) : (
-          <React.Fragment key={idx}>{part}</React.Fragment>
+      {segments.map((seg, idx) => {
+        if (seg.type === 'math') {
+          try {
+            const html = katex.renderToString(seg.value, {
+              ...KATEX_OPTIONS,
+              displayMode: false,
+            })
+            return (
+              <span
+                key={`math-${idx}`}
+                className="beacon-katex"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            )
+          } catch {
+            return (
+              <React.Fragment key={`math-fallback-${idx}`}>
+                {renderPlainTokens(`$${seg.value}$`, tokens, pattern, `mf-${idx}`)}
+              </React.Fragment>
+            )
+          }
+        }
+
+        return (
+          <React.Fragment key={`txt-${idx}`}>
+            {renderPlainTokens(seg.value, tokens, pattern, `t-${idx}`)}
+          </React.Fragment>
         )
-      )}
+      })}
     </>
   )
 }

@@ -36,7 +36,7 @@ from indexer.inverted import build_inverted_index, write_inverted_index
 from indexer.lexicon import collect_doc_freq, write_lexicon
 from indexer.parser import build_doc_store
 from search.autocomplete import AutocompleteEngine
-from search.engine import SearchEngine
+from search.engine import SearchEngine, build_snippet
 from search.ranking import doc_bonus, idf, word_score
 
 SAMPLE_PATH = os.path.join("data", "sample", "sample_200.jsonl")
@@ -143,6 +143,17 @@ class TestBugFixesAndCoreSearch(unittest.TestCase):
         res = eng.search("harmonic")
         self.assertGreater(res["total"], 0)
         self.assertIn("fourier", res["expanded_terms"])
+
+    def test_build_snippet_preserves_complete_latex_math_spans(self):
+        text = (
+            "Let $A$ be a Poisson algebra and $\\Q(A)$ its quasi-Poisson enveloping algebra. "
+            "In this paper, the Yoneda-Ext algebra $\\Ext^*_{\\Q(A)}(A, A)$, which we call "
+            "the quasi-Poisson cohomology algebra of $A$, is computed."
+        )
+        snip = build_snippet(text, max_len=145)
+        self.assertTrue(snip.endswith("..."))
+        self.assertEqual(snip.count("$") % 2, 0)
+        self.assertIn("$\\Ext^*_{\\Q(A)}(A, A)$", snip)
 
 
 class TestDynamicAdditionAndIntegration(unittest.TestCase):

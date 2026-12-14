@@ -24,6 +24,53 @@ def resolve_paper_urls(doc):
         return f"https://arxiv.org/abs/{ext_id}", f"https://arxiv.org/pdf/{ext_id}"
     return "", ""
 
+
+def build_snippet(abstract, max_len=200):
+    """Truncate an abstract without splitting inside LaTeX `$ ... $` or `$$ ... $$` formulas."""
+    text = re.sub(r"\s+", " ", (abstract or "")).strip()
+    if len(text) <= max_len:
+        return text
+
+    # Track unescaped $ / $$ math spans so truncation never leaves an unclosed delimiter.
+    i = 0
+    open_pos = None
+    delim = None
+    cut = max_len
+    scan_limit = min(len(text), max_len + 80)
+    while i < scan_limit:
+        if text[i] == "\\" and i + 1 < scan_limit and text[i + 1] == "$":
+            i += 2
+            continue
+        if text[i] == "$":
+            tok = "$$" if (i + 1 < scan_limit and text[i + 1] == "$") else "$"
+            if open_pos is None:
+                if i >= max_len:
+                    break
+                open_pos = i
+                delim = tok
+            elif tok == delim:
+                end_pos = i + len(tok)
+                open_pos = None
+                delim = None
+                if end_pos > max_len:
+                    cut = end_pos
+                    break
+            i += len(tok)
+            continue
+        if open_pos is None and i >= max_len:
+            break
+        i += 1
+
+    # If a formula started before max_len and did not close within scan_limit, cut before it.
+    if open_pos is not None:
+        cut = open_pos if open_pos > max_len // 3 else max_len
+    elif cut == max_len:
+        space_pos = text.rfind(" ", max_len // 2, max_len + 1)
+        if space_pos != -1:
+            cut = space_pos
+
+    return text[:cut].rstrip() + "..."
+
 try:
     from search.semantic import load_semantic
 except ImportError:     #Checking if numpy is installed or not.
@@ -159,8 +206,7 @@ class SearchEngine:
         results = []
         for doc_id in top[lo:lo + page_size]:
             doc = docs[doc_id]
-            abstract = doc.get("abstract") or ""
-            snippet = abstract[:200] + ("..." if len(abstract) > 200 else "")
+            snippet = build_snippet(doc.get("abstract") or "")
             source_url, pdf_url = resolve_paper_urls(doc)
             results.append({    #For each paper one result entry is created.
                 "doc_id": doc_id,

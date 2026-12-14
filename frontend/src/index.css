@@ -81,3 +81,7 @@
 .animate-fade-slide {
   animation: fadeSlideDown 0.16s ease-out forwards;
 }
+
+.beacon-katex .katex {
+  font-size: 1.02em;
+}

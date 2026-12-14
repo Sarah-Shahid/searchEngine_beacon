@@ -17,7 +17,9 @@ export function SearchResultCard({ paper, query = '' }) {
           rel="noopener noreferrer"
           className="text-link-blue hover:text-burgundy-700 underline decoration-link-blue/35 underline-offset-4 hover:decoration-burgundy-700 transition-colors inline-flex items-baseline gap-1.5"
         >
-          <span>{paper.title}</span>
+          <span>
+            <HighlightedText text={paper.title} />
+          </span>
           <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-60 group-hover:opacity-100 translate-y-[1px]" />
         </a>
       </h2>
