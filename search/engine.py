@@ -2,10 +2,27 @@
 #The purpose of this program is to take the query, clean it and then look up each word in the query.
 #It returns those papers which have those words. it then gets the scores for those papers from ranking.py. Sorting is then done and fetches 10 pages. and the result.
 
+import re
 import time
 from common.tokenizer import tokenize
 from indexer.index_reader import IndexReader
 from search.ranking import WEIGHTS, idf, word_score, doc_bonus
+
+_ARXIV_ID_RE = re.compile(
+    r"^(?:\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[a-z-]+)?/\d{7}(?:v\d+)?)$",
+    re.IGNORECASE,
+)
+
+
+def resolve_paper_urls(doc):
+    """Return (source_url, pdf_url) from a document record using real dataset IDs."""
+    explicit_url = (doc.get("url") or "").strip()
+    ext_id = str(doc.get("id") or "").strip()
+    if explicit_url:
+        return explicit_url, (f"https://arxiv.org/pdf/{ext_id}" if _ARXIV_ID_RE.match(ext_id) else "")
+    if _ARXIV_ID_RE.match(ext_id):
+        return f"https://arxiv.org/abs/{ext_id}", f"https://arxiv.org/pdf/{ext_id}"
+    return "", ""
 
 try:
     from search.semantic import load_semantic
@@ -144,6 +161,7 @@ class SearchEngine:
             doc = docs[doc_id]
             abstract = doc.get("abstract") or ""
             snippet = abstract[:200] + ("..." if len(abstract) > 200 else "")
+            source_url, pdf_url = resolve_paper_urls(doc)
             results.append({    #For each paper one result entry is created.
                 "doc_id": doc_id,
                 "id": doc.get("id", f"doc-{doc_id}"),
@@ -152,6 +170,8 @@ class SearchEngine:
                 "categories": doc.get("categories", ""),
                 "authors": doc.get("authors", ""),
                 "update_date": doc.get("update_date", ""),
+                "url": source_url,
+                "pdf_url": pdf_url,
                 "score": round(final[doc_id], 2),
             })
 

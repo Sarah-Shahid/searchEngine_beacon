@@ -263,10 +263,13 @@ class TestDynamicAdditionAndIntegration(unittest.TestCase):
             st, sres = call_json("/api/search?q=fourier%20transform&page=1&page_size=5")
             self.assertEqual(st, 200)
             self.assertEqual(sres["total"], 1)
+            self.assertEqual(sres["results"][0]["url"], "https://arxiv.org/abs/1104.1447")
+            self.assertEqual(sres["results"][0]["pdf_url"], "https://arxiv.org/pdf/1104.1447")
 
             st, doc = call_json("/api/documents/1104.1446")
             self.assertEqual(st, 200)
             self.assertEqual(doc["doc_id"], 0)
+            self.assertEqual(doc["url"], "https://arxiv.org/abs/1104.1446")
 
             # Manual POST /api/documents
             payload = json.dumps(
@@ -304,13 +307,24 @@ class TestDynamicAdditionAndIntegration(unittest.TestCase):
             self.assertEqual(st, 201)
             self.assertEqual(uploaded["count"], 1)
 
-            # Verify both dynamic documents appear in search and autocomplete immediately
+            # Verify both dynamic documents appear in search, /api/documents, /source, and autocomplete
             _, s1 = call_json("/api/search?q=apidynamictoken")
             self.assertEqual(s1["total"], 1)
             _, s2 = call_json("/api/search?q=multiparttokenxyz")
             self.assertEqual(s2["total"], 1)
             _, ac = call_json("/api/autocomplete?prefix=apidynamic")
             self.assertIn("apidynamictoken", ac["suggestions"])
+
+            st_list, dlist = call_json("/api/documents?limit=10")
+            self.assertEqual(st_list, 200)
+            self.assertEqual(dlist["delta_count"], 2)
+            self.assertEqual(len(dlist["documents"]), 2)
+
+            # Custom document /source returns 200 plain text source
+            with urlopen(f"http://127.0.0.1:{port}/api/documents/200/source", timeout=5) as src_resp:
+                self.assertEqual(src_resp.status, 200)
+                src_text = src_resp.read().decode("utf-8")
+                self.assertIn("ApiDynamicPaper Search", src_text)
 
             # Verify 404 on unknown document and 400 on invalid page
             with self.assertRaises(HTTPError) as ctx404:

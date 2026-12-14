@@ -29,19 +29,49 @@ import time
 from urllib.parse import parse_qs, unquote, urlparse
 
 from common.tokenizer import tokenize
+from indexer.barrels import build_barrels
 from indexer.delta import parse_json_documents, parse_plain_text_document
+from indexer.forward import build_forward_index
 from indexer.index_reader import INDEX_DIR, IndexReader
-from indexer.parser import read_dataset
+from indexer.inverted import build_inverted_index, write_inverted_index
+from indexer.lexicon import collect_doc_freq, write_lexicon
+from indexer.parser import build_doc_store, read_dataset
 from search.autocomplete import DEFAULT_LEXICON_PATH, AutocompleteEngine
-from search.engine import SearchEngine
+from search.engine import SearchEngine, resolve_paper_urls
 
 DEFAULT_SAMPLE_PATH = os.path.join("data", "sample", "sample_200.jsonl")
-DEFAULT_HOST = "127.0.0.1"
-DEFAULT_PORT = 8000
+DEFAULT_HOST = os.environ.get("BEACON_HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
+DEFAULT_PORT = int(os.environ.get("PORT", "8000"))
+CORS_ALLOW_ORIGIN = os.environ.get("BEACON_CORS_ORIGINS", "*")
 DEFAULT_LIMIT = 6
 MAX_LIMIT = 50
 MAX_PAGE_SIZE = 100
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB cap to prevent unbounded memory reads
+
+
+def ensure_index_built(index_dir=INDEX_DIR, dataset_path=None):
+    """Build index files into `index_dir` if missing and a dataset exists."""
+    lex_path = os.path.join(index_dir, "lexicon.tsv")
+    if os.path.exists(lex_path):
+        return False
+
+    source = dataset_path or os.environ.get("BEACON_DATASET_PATH")
+    if not source:
+        raw_full = os.path.join("data", "raw", "arxiv_subset.json")
+        source = raw_full if os.path.exists(raw_full) else DEFAULT_SAMPLE_PATH
+    if not os.path.exists(source):
+        return False
+
+    os.makedirs(index_dir, exist_ok=True)
+    docs = os.path.join(index_dir, "docs.jsonl")
+    fwd = os.path.join(index_dir, "forward.jsonl")
+    inv = os.path.join(index_dir, "inverted.txt")
+    build_doc_store(source, index_dir)
+    write_lexicon(collect_doc_freq(docs), lex_path)
+    build_forward_index(docs, lex_path, fwd)
+    write_inverted_index(build_inverted_index(fwd), inv)
+    build_barrels(inv, out_dir=index_dir)
+    return True
 
 
 def load_engine(lexicon_path=DEFAULT_LEXICON_PATH, sample_path=DEFAULT_SAMPLE_PATH):
@@ -136,8 +166,8 @@ def make_handler(engine, search_engine=None, reader=None, quiet=False):
                 super().log_message(format_str, *args)
 
         def _send_cors_headers(self):
-            """Allow the React frontend (localhost:5173) to call this API."""
-            self.send_header("Access-Control-Allow-Origin", "*")
+            """Allow the React frontend (localhost:5173 or deployed origin) to call this API."""
+            self.send_header("Access-Control-Allow-Origin", CORS_ALLOW_ORIGIN)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Filename")
 
@@ -253,11 +283,41 @@ def make_handler(engine, search_engine=None, reader=None, quiet=False):
                 self._send_json(200, result)
                 return
 
+            if route == "/api/documents":
+                if active_reader is None:
+                    self._send_json(503, {"error": "Document store is not initialized."})
+                    return
+                raw_limit = params.get("limit", ["25"])[0]
+                try:
+                    limit = max(1, min(100, int(raw_limit)))
+                except ValueError:
+                    self._send_json(400, {"error": "Parameter 'limit' must be an integer."})
+                    return
+                delta_docs = active_reader.delta.list_documents(limit=limit)
+                enriched = []
+                for doc in delta_docs:
+                    src_url, pdf_url = resolve_paper_urls(doc)
+                    item = dict(doc)
+                    item["url"] = src_url
+                    item["pdf_url"] = pdf_url
+                    enriched.append(item)
+                self._send_json(
+                    200,
+                    {
+                        "total": active_reader.num_docs(),
+                        "delta_count": active_reader.delta_num_docs(),
+                        "documents": enriched,
+                    },
+                )
+                return
+
             if route.startswith("/api/documents/"):
                 if active_reader is None:
                     self._send_json(503, {"error": "Document store is not initialized."})
                     return
-                raw_id = unquote(route[len("/api/documents/"):]).strip()
+                tail = unquote(route[len("/api/documents/"):]).strip()
+                is_source = tail.endswith("/source")
+                raw_id = tail[:-len("/source")].strip() if is_source else tail
                 if not raw_id:
                     self._send_json(400, {"error": "Document ID is required."})
                     return
@@ -266,7 +326,34 @@ def make_handler(engine, search_engine=None, reader=None, quiet=False):
                 except KeyError:
                     self._send_json(404, {"error": f"Document '{raw_id}' not found."})
                     return
-                self._send_json(200, doc)
+
+                src_url, pdf_url = resolve_paper_urls(doc)
+                if is_source:
+                    if src_url:
+                        self.send_response(302)
+                        self.send_header("Location", src_url)
+                        self._send_cors_headers()
+                        self.end_headers()
+                        return
+                    text_body = (
+                        f"{doc.get('title', '')}\n"
+                        f"ID: {doc.get('id', '')} | Authors: {doc.get('authors', '')} | "
+                        f"Categories: {doc.get('categories', '')} | Updated: {doc.get('update_date', '')}\n"
+                        f"{'-' * 72}\n\n"
+                        f"{doc.get('abstract', '')}\n"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Length", str(len(text_body)))
+                    self._send_cors_headers()
+                    self.end_headers()
+                    self.wfile.write(text_body)
+                    return
+
+                enriched_doc = dict(doc)
+                enriched_doc["url"] = src_url
+                enriched_doc["pdf_url"] = pdf_url
+                self._send_json(200, enriched_doc)
                 return
 
             self._send_json(404, {"error": f"Unknown endpoint '{route}'."})
@@ -367,8 +454,10 @@ def create_server(
 
 
 if __name__ == "__main__":
+    index_dir = os.environ.get("BEACON_INDEX_DIR", INDEX_DIR)
+    ensure_index_built(index_dir=index_dir)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
-    loaded_reader, loaded_search, loaded_autocomplete = load_backend()
+    loaded_reader, loaded_search, loaded_autocomplete = load_backend(index_dir=index_dir)
     server = create_server(
         DEFAULT_HOST,
         port,

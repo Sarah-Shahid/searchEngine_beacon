@@ -1,7 +1,82 @@
 @import "tailwindcss";
 
+@theme {
+  --font-display: "Libre Baskerville", Georgia, Cambria, "Times New Roman", serif;
+  --font-serif: "Source Serif 4", Georgia, Cambria, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-parchment-50: #fcf8ee;
+  --color-parchment-100: #f5ecd8;
+  --color-parchment-200: #eadbb9;
+  --color-parchment-300: #d9c499;
+  --color-parchment-400: #b89e72;
+  --color-parchment-500: #8c7452;
+
+  --color-burgundy-700: #6b1d24;
+  --color-burgundy-800: #55141a;
+  --color-burgundy-900: #3d0d12;
+
+  --color-ink-900: #261c14;
+  --color-ink-700: #4c3d2f;
+  --color-ink-500: #766451;
+
+  --color-link-blue: #1a3e72;
+  --color-link-olive: #4a6741;
+}
+
 @layer base {
+  html,
   body {
-    @apply bg-slate-50 text-slate-900 antialiased font-sans;
+    min-height: 100%;
+    background-color: #eedfc0;
+    color: var(--color-ink-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
+}
+
+.parchment-backdrop {
+  background-color: #efe2c6;
+  background-image:
+    radial-gradient(ellipse at 50% 25%, rgba(252, 247, 234, 0.88) 0%, rgba(235, 217, 181, 0.55) 60%, rgba(206, 181, 134, 0.72) 100%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(130, 102, 62, 0.025) 0px,
+      rgba(130, 102, 62, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+.archival-frame {
+  border: 1px solid #b9a17a;
+  box-shadow:
+    inset 0 0 0 4px rgba(246, 237, 217, 0.7),
+    inset 0 0 0 5px #cbb792,
+    0 12px 32px rgba(58, 39, 18, 0.12);
+}
+
+.query-box-frame {
+  border: 1px solid #9f8763;
+  background: rgba(245, 236, 214, 0.9);
+  box-shadow:
+    inset 0 0 0 3px #efe3c7,
+    inset 0 0 0 4px #cbb793,
+    0 4px 14px rgba(62, 42, 18, 0.08);
+}
+
+@keyframes fadeSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide {
+  animation: fadeSlideDown 0.16s ease-out forwards;
 }
