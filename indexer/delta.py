@@ -72,7 +72,7 @@ def normalize_document(raw_doc, doc_id):
             num_versions = 1
 
     today = date.today().isoformat()
-    return {
+    doc = {
         "doc_id": doc_id,
         "id": str(raw_doc.get("id") or f"custom-{doc_id}"),
         "title": title,
@@ -82,6 +82,10 @@ def normalize_document(raw_doc, doc_id):
         "authors": clean_text(str(raw_doc.get("authors") or "Unknown Author")),
         "num_versions": num_versions,
     }
+    ext_url = str(raw_doc.get("url") or raw_doc.get("source_url") or "").strip()
+    if ext_url:
+        doc["url"] = ext_url
+    return doc
 
 
 def parse_json_documents(raw_text):
@@ -361,3 +365,17 @@ class DeltaStore:
             raw_text = f.read()
         doc = parse_plain_text_document(raw_text, filename=file_path, metadata=metadata)
         return self.add_documents([doc])
+
+    def list_documents(self, limit=50):
+        """Return the most recently added dynamic documents (newest first)."""
+        docs_path = os.path.join(self.delta_dir, "docs.jsonl")
+        if not os.path.exists(docs_path) or limit <= 0:
+            return []
+        docs = []
+        with open(docs_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    docs.append(json.loads(line))
+        docs.reverse()
+        return docs[:limit]
