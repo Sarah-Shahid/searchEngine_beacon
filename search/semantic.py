@@ -25,6 +25,13 @@ class SemanticExpander:
                     words.append(word)
                     vecs.append(np.array(rest.split(), dtype=np.float32))
 
+        if not vecs:
+            self.matrix = np.empty((0, 0), dtype=np.float32)
+            self.words = []
+            self.index = {}
+            self.allowed = np.empty((0,), dtype=bool)
+            return
+
         matrix = np.vstack(vecs)
         norms = np.linalg.norm(matrix, axis=1, keepdims=True)
         norms[norms == 0] = 1
@@ -36,6 +43,8 @@ class SemanticExpander:
 
     def similar(self, word, top_k=TOP_K, min_sim=MIN_SIM):
         # returns [(similar_word, similarity), ...], best first
+        if not self.words or top_k <= 0:
+            return []
         i = self.index.get(word)
         if i is None or not self.allowed[i]:
             return []
@@ -44,7 +53,8 @@ class SemanticExpander:
         sims = self.matrix @ self.matrix[i]
         sims[~self.allowed] = -1.0          # skip very common words
         sims[i] = -1.0                      # skip the word itself
-        best = np.argpartition(-sims, top_k - 1)[:top_k]
+        k = min(top_k, len(self.words))
+        best = np.argpartition(-sims, k - 1)[:k]
         best = best[np.argsort(-sims[best])]
         return [(self.words[j], float(sims[j])) for j in best if sims[j] >= min_sim]
 
