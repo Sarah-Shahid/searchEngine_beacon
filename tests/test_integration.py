@@ -11,15 +11,24 @@ Covers:
     /api/autocomplete, /api/documents/<id>, /api/documents, /api/documents/upload)
 """
 
+import io
 import json
 import os
 import tempfile
 import threading
 import unittest
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from api.server import create_server, load_backend
+from api.server import (
+    _normalize_dataset_url,
+    create_server,
+    download_and_extract_dataset,
+    ensure_index_built,
+    load_backend,
+)
 from indexer.barrels import build_barrels
 from indexer.forward import build_forward_index
 from indexer.index_reader import IndexReader
@@ -339,6 +348,94 @@ class TestDynamicAdditionAndIntegration(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+
+class TestDatasetAutoDownload(unittest.TestCase):
+    def test_google_drive_url_normalization(self):
+        view_url = "https://drive.google.com/file/d/1eIRGuXpJYCUTNzDfLSNB59zfk9XiyXuR/view?usp=drive_link"
+        expected = (
+            "https://drive.usercontent.google.com/download"
+            "?id=1eIRGuXpJYCUTNzDfLSNB59zfk9XiyXuR&export=download&confirm=t"
+        )
+        self.assertEqual(_normalize_dataset_url(view_url), expected)
+
+    def test_download_zip_with_html_confirm_and_build_index(self):
+        sample_doc = {
+            "id": "2612.9999",
+            "title": "AutoDownloaded Quantum Index",
+            "abstract": "Testing automatic dataset zip download and index build.",
+            "categories": "quant-ph",
+            "update_date": "2026-12-14",
+            "authors": "BEACON",
+            "versions": ["v1"],
+        }
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("arxiv_subset.json", json.dumps(sample_doc) + "\n")
+        zip_bytes = buf.getvalue()
+
+        class MockDriveHandler(BaseHTTPRequestHandler):
+            def log_message(self, format_str, *args):
+                pass
+
+            def do_GET(self):
+                if self.path.startswith("/confirm"):
+                    port = self.server.server_address[1]
+                    html_page = (
+                        f'<html><form action="http://127.0.0.1:{port}/download" method="get">'
+                        '<input type="hidden" value="tok123" name="confirm">'
+                        "</form></html>"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(html_page)))
+                    self.end_headers()
+                    self.wfile.write(html_page)
+                    return
+
+                if self.path.startswith("/download"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(zip_bytes)))
+                    self.end_headers()
+                    self.wfile.write(zip_bytes)
+                    return
+
+                self.send_response(404)
+                self.end_headers()
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MockDriveHandler)
+        port = srv.server_address[1]
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                raw_dest = os.path.join(tmp, "raw", "arxiv_subset.json")
+                idx_dir = os.path.join(tmp, "index")
+
+                downloaded = download_and_extract_dataset(
+                    f"http://127.0.0.1:{port}/confirm",
+                    dest_path=raw_dest,
+                )
+                self.assertEqual(downloaded, raw_dest)
+                self.assertTrue(os.path.exists(raw_dest))
+
+                # Also verify ensure_index_built auto-downloads when raw_dest is missing
+                os.remove(raw_dest)
+                built = ensure_index_built(
+                    index_dir=idx_dir,
+                    raw_dataset_path=raw_dest,
+                    dataset_url=f"http://127.0.0.1:{port}/confirm",
+                )
+                self.assertTrue(built)
+
+                reader = IndexReader(idx_dir)
+                self.assertEqual(reader.num_docs(), 1)
+                self.assertEqual(reader.get_doc(0)["title"], "AutoDownloaded Quantum Index")
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

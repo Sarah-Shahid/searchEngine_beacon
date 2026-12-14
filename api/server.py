@@ -20,13 +20,19 @@ Endpoints:
 - POST /api/documents/upload
 """
 
+import gc
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import http.cookiejar
 import json
 import os
 import re
+import shutil
 import sys
 import time
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
+import urllib.request
+import zipfile
 
 from common.tokenizer import tokenize
 from indexer.barrels import build_barrels
@@ -40,6 +46,11 @@ from search.autocomplete import DEFAULT_LEXICON_PATH, AutocompleteEngine
 from search.engine import SearchEngine, resolve_paper_urls
 
 DEFAULT_SAMPLE_PATH = os.path.join("data", "sample", "sample_200.jsonl")
+DEFAULT_RAW_DATASET_PATH = os.path.join("data", "raw", "arxiv_subset.json")
+DEFAULT_DATASET_URL = (
+    "https://drive.usercontent.google.com/download"
+    "?id=1eIRGuXpJYCUTNzDfLSNB59zfk9XiyXuR&export=download&confirm=t"
+)
 DEFAULT_HOST = os.environ.get("BEACON_HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("PORT", "8000"))
 CORS_ALLOW_ORIGIN = os.environ.get("BEACON_CORS_ORIGINS", "*")
@@ -49,28 +60,182 @@ MAX_PAGE_SIZE = 100
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB cap to prevent unbounded memory reads
 
 
-def ensure_index_built(index_dir=INDEX_DIR, dataset_path=None):
-    """Build index files into `index_dir` if missing and a dataset exists."""
+def _normalize_dataset_url(url):
+    """Convert Google Drive view/share links into direct download URLs."""
+    text = (url or "").strip()
+    match = re.search(r"drive\.google\.com/file/d/([^/?#]+)", text)
+    if match:
+        file_id = match.group(1)
+        return (
+            "https://drive.usercontent.google.com/download"
+            f"?id={file_id}&export=download&confirm=t"
+        )
+    return text
+
+
+class _ConfirmFormParser(HTMLParser):
+    """Extract the download confirmation form action and hidden inputs from HTML."""
+
+    def __init__(self):
+        super().__init__()
+        self.action = None
+        self.inputs = {}
+
+    def handle_starttag(self, tag, attrs):
+        attr_map = dict(attrs)
+        if tag == "form" and self.action is None and attr_map.get("action"):
+            self.action = attr_map["action"]
+        elif tag == "input" and attr_map.get("name"):
+            self.inputs[attr_map["name"]] = attr_map.get("value", "")
+
+
+def download_and_extract_dataset(url, dest_path=DEFAULT_RAW_DATASET_PATH, timeout=180):
+    """
+    Download a compressed (.zip) or raw (.json/.jsonl) dataset from `url` into `dest_path`.
+
+    Handles Google Drive large-file confirmation pages without extra third-party packages.
+    """
+    normalized_url = _normalize_dataset_url(url)
+    if not normalized_url:
+        raise ValueError("Dataset download URL is empty.")
+
+    dest_dir = os.path.dirname(dest_path) or "."
+    os.makedirs(dest_dir, exist_ok=True)
+    tmp_path = dest_path + ".download.tmp"
+
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    opener.addheaders = [("User-Agent", "Mozilla/5.0 (BEACON-Dataset-Fetcher)")]
+
+    try:
+        resp = opener.open(normalized_url, timeout=timeout)
+        content_type = resp.headers.get("Content-Type", "")
+        if "text/html" in content_type.lower():
+            body = resp.read().decode("utf-8", errors="replace")
+            parser = _ConfirmFormParser()
+            parser.feed(body)
+            if not parser.action:
+                raise ValueError("Dataset URL returned HTML instead of downloadable data.")
+            next_url = parser.action
+            if parser.inputs:
+                sep = "&" if "?" in next_url else "?"
+                next_url = f"{next_url}{sep}{urlencode(parser.inputs)}"
+            resp = opener.open(next_url, timeout=timeout)
+            content_type = resp.headers.get("Content-Type", "")
+            if "text/html" in content_type.lower():
+                raise ValueError("Dataset download still returned HTML after confirmation.")
+
+        with open(tmp_path, "wb") as out_file:
+            while True:
+                chunk = resp.read(256 * 1024)
+                if not chunk:
+                    break
+                out_file.write(chunk)
+
+        if os.path.getsize(tmp_path) == 0:
+            raise ValueError("Downloaded dataset file is empty.")
+
+        if zipfile.is_zipfile(tmp_path):
+            dest_real = os.path.realpath(dest_dir)
+            extracted_json = None
+            with zipfile.ZipFile(tmp_path, "r") as zf:
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    target_path = os.path.realpath(os.path.join(dest_dir, info.filename))
+                    if os.path.commonpath([dest_real, target_path]) != dest_real:
+                        raise ValueError(f"Unsafe zip member path: {info.filename}")
+                zf.extractall(dest_dir)
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    if info.filename.lower().endswith((".json", ".jsonl")):
+                        extracted_json = os.path.join(dest_dir, info.filename)
+                        break
+
+            if not os.path.exists(dest_path) and extracted_json and os.path.exists(extracted_json):
+                shutil.move(extracted_json, dest_path)
+            if not os.path.exists(dest_path):
+                raise ValueError("Archive extracted cleanly, but no JSON dataset file was found.")
+        else:
+            with open(tmp_path, "rb") as check_file:
+                head = check_file.read(256).lstrip()
+            if not head.startswith((b"{", b"[")):
+                raise ValueError("Downloaded file is neither a valid zip archive nor JSON.")
+            os.replace(tmp_path, dest_path)
+
+        return dest_path
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+
+def ensure_index_built(
+    index_dir=INDEX_DIR,
+    dataset_path=None,
+    raw_dataset_path=DEFAULT_RAW_DATASET_PATH,
+    dataset_url=None,
+):
+    """Build index files into `index_dir` if missing and a dataset exists (downloading if configured)."""
     lex_path = os.path.join(index_dir, "lexicon.tsv")
-    if os.path.exists(lex_path):
+    force_rebuild = os.environ.get("BEACON_FORCE_REBUILD", "0").lower() in ("1", "true", "yes")
+    if os.path.exists(lex_path) and not force_rebuild:
         return False
 
     source = dataset_path or os.environ.get("BEACON_DATASET_PATH")
     if not source:
-        raw_full = os.path.join("data", "raw", "arxiv_subset.json")
-        source = raw_full if os.path.exists(raw_full) else DEFAULT_SAMPLE_PATH
+        if not os.path.exists(raw_dataset_path):
+            auto_dl = os.environ.get("BEACON_AUTO_DOWNLOAD", "1").lower() not in (
+                "0",
+                "false",
+                "no",
+            )
+            url = (
+                dataset_url
+                if dataset_url is not None
+                else os.environ.get("BEACON_DATASET_URL", DEFAULT_DATASET_URL)
+            )
+            if auto_dl and url:
+                print(
+                    f"[BEACON] Dataset not found at '{raw_dataset_path}'. Downloading...",
+                    flush=True,
+                )
+                try:
+                    download_and_extract_dataset(url, raw_dataset_path)
+                    print(f"[BEACON] Dataset ready at '{raw_dataset_path}'.", flush=True)
+                except Exception as exc:
+                    print(
+                        f"[BEACON] Warning: dataset download failed ({exc}); "
+                        f"falling back to '{DEFAULT_SAMPLE_PATH}'.",
+                        flush=True,
+                    )
+        source = raw_dataset_path if os.path.exists(raw_dataset_path) else DEFAULT_SAMPLE_PATH
+
     if not os.path.exists(source):
         return False
 
+    print(f"[BEACON] Building index in '{index_dir}' from '{source}'...", flush=True)
     os.makedirs(index_dir, exist_ok=True)
     docs = os.path.join(index_dir, "docs.jsonl")
     fwd = os.path.join(index_dir, "forward.jsonl")
     inv = os.path.join(index_dir, "inverted.txt")
     build_doc_store(source, index_dir)
-    write_lexicon(collect_doc_freq(docs), lex_path)
+    df = collect_doc_freq(docs)
+    write_lexicon(df, lex_path)
+    del df
+    gc.collect()
+
     build_forward_index(docs, lex_path, fwd)
-    write_inverted_index(build_inverted_index(fwd), inv)
+    gc.collect()
+
+    inverted_map = build_inverted_index(fwd)
+    write_inverted_index(inverted_map, inv)
+    del inverted_map
+    gc.collect()
+
     build_barrels(inv, out_dir=index_dir)
+    gc.collect()
+    print("[BEACON] Index build complete.", flush=True)
     return True
 
 
