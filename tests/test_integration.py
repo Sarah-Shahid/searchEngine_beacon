@@ -1,17 +1,32 @@
 """
-Regression tests covering search, ranking, semantic, and IndexReader bug fixes.
+End-to-end integration and regression tests for BEACON.
+
+Covers:
+  - Fixed bugs (multi-word unknown term AND logic, negative/zero page,
+    ranking edge cases, semantic edge cases, IndexReader bounds checking)
+  - File-based dynamic content addition (manual, JSON/JSONL, plain text .txt)
+  - Persistence of dynamic additions across IndexReader restarts
+  - Non-blocking concurrent searches while delta updates run
+  - Integrated HTTP API (/api/health, /api/stats, /api/search,
+    /api/autocomplete, /api/documents/<id>, /api/documents, /api/documents/upload)
 """
 
+import json
 import os
 import tempfile
+import threading
 import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
+from api.server import create_server, load_backend
 from indexer.barrels import build_barrels
 from indexer.forward import build_forward_index
 from indexer.index_reader import IndexReader
 from indexer.inverted import build_inverted_index, write_inverted_index
 from indexer.lexicon import collect_doc_freq, write_lexicon
 from indexer.parser import build_doc_store
+from search.autocomplete import AutocompleteEngine
 from search.engine import SearchEngine
 from search.ranking import doc_bonus, idf, word_score
 
@@ -46,6 +61,7 @@ class TestBugFixesAndCoreSearch(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_unknown_word_in_multi_word_and_query_returns_zero(self):
+        # Previously silently dropped "zzzzqqq" and returned all "quantum" matches.
         res_single = self.engine.search("quantum")
         self.assertGreater(res_single["total"], 0)
 
@@ -108,6 +124,7 @@ class TestBugFixesAndCoreSearch(unittest.TestCase):
         except ImportError:
             self.skipTest("numpy not installed")
 
+        # Fake semantic helper returning an in-index word for an OOV query term
         class StubSemantic:
             def similar(self, word):
                 return [("fourier", 0.9)] if word == "harmonic" else []
@@ -117,6 +134,197 @@ class TestBugFixesAndCoreSearch(unittest.TestCase):
         res = eng.search("harmonic")
         self.assertGreater(res["total"], 0)
         self.assertIn("fourier", res["expanded_terms"])
+
+
+class TestDynamicAdditionAndIntegration(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.index_dir = self._tmp.name
+        build_temp_index(SAMPLE_PATH, self.index_dir)
+        self.reader, self.search_engine, self.autocomplete = load_backend(
+            index_dir=self.index_dir,
+            use_semantic=False,
+        )
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_manual_json_and_txt_dynamic_ingestion_and_persistence(self):
+        base_count = self.reader.num_docs()
+
+        # 1. Manual structured document
+        doc_id_1, words_1 = self.reader.add_document(
+            {
+                "title": "Xylophonics Quantum Sorting",
+                "abstract": "Unique term xylophonics combined with quantum algorithms.",
+                "categories": "cs.DS",
+                "authors": "Ada Lovelace",
+                "update_date": "2026-12-01",
+            }
+        )
+        self.autocomplete.update_words(words_1)
+        self.assertEqual(doc_id_1, base_count)
+
+        # Immediately searchable & autocompletable
+        res1 = self.search_engine.search("xylophonics quantum")
+        self.assertEqual(res1["total"], 1)
+        self.assertEqual(res1["results"][0]["doc_id"], doc_id_1)
+        self.assertIn("xylophonics", self.autocomplete.autocomplete("xylo")["suggestions"])
+
+        # 2. JSON / JSONL file upload
+        json_path = os.path.join(self.index_dir, "batch.jsonl")
+        with open(json_path, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"id": "2612.0001", "title": "Zirconium Graph Networks", "abstract": "Zirconium routing."}) + "\n")
+            f.write(json.dumps({"id": "2612.0002", "title": "Zirconium Trees", "abstract": "Balanced trees."}) + "\n")
+        added_json, words_2 = self.reader.add_json_file(json_path)
+        self.autocomplete.update_words(words_2)
+        self.assertEqual(len(added_json), 2)
+        self.assertEqual(self.search_engine.search("zirconium")["total"], 2)
+
+        # 3. Plain text (.txt) file upload
+        txt_path = os.path.join(self.index_dir, "notes.txt")
+        with open(txt_path, "w", encoding="utf-8") as f:
+            f.write("Hyperbolic Trie Compression\nWe study nebularium compression for tries.\n")
+        added_txt, words_3 = self.reader.add_text_file(txt_path)
+        self.autocomplete.update_words(words_3)
+        self.assertEqual(len(added_txt), 1)
+        self.assertEqual(self.search_engine.search("nebularium")["total"], 1)
+
+        # 4. Restart persistence check: fresh IndexReader & SearchEngine see all 4 new docs
+        restarted_reader = IndexReader(self.index_dir)
+        restarted_engine = SearchEngine(restarted_reader, use_semantic=False)
+        self.assertEqual(restarted_reader.num_docs(), base_count + 4)
+        self.assertEqual(restarted_engine.search("xylophonics")["total"], 1)
+        self.assertEqual(restarted_engine.search("zirconium")["total"], 2)
+        self.assertEqual(restarted_engine.search("nebularium")["total"], 1)
+        self.assertEqual(restarted_reader.find_doc("2612.0001")["title"], "Zirconium Graph Networks")
+
+    def test_non_blocking_concurrent_search_during_updates(self):
+        errors = []
+        stop_flag = threading.Event()
+
+        def reader_worker():
+            while not stop_flag.is_set():
+                try:
+                    res = self.search_engine.search("quantum")
+                    if res["total"] < 24:
+                        errors.append(f"Unexpected low total: {res['total']}")
+                except Exception as exc:
+                    errors.append(f"Reader error: {exc}")
+
+        threads = [threading.Thread(target=reader_worker) for _ in range(3)]
+        for t in threads:
+            t.start()
+
+        for i in range(10):
+            _, words = self.reader.add_document(
+                {
+                    "title": f"Concurrent Quantum Paper {i}",
+                    "abstract": f"Concurrent indexing test token concword{i} with quantum analysis.",
+                }
+            )
+            self.autocomplete.update_words(words)
+
+        stop_flag.set()
+        for t in threads:
+            t.join(timeout=5)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(self.search_engine.search("concword9")["total"], 1)
+
+    def test_full_http_api_workflow(self):
+        server = create_server(
+            "127.0.0.1",
+            0,
+            engine=self.autocomplete,
+            search_engine=self.search_engine,
+            reader=self.reader,
+            quiet=True,
+        )
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        try:
+            def call_json(path, method="GET", body=None, headers=None):
+                req = Request(
+                    f"http://127.0.0.1:{port}{path}",
+                    data=body,
+                    method=method,
+                    headers=headers or {},
+                )
+                with urlopen(req, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+
+            st, stats = call_json("/api/stats")
+            self.assertEqual(st, 200)
+            self.assertEqual(stats["total_papers"], 200)
+
+            st, sres = call_json("/api/search?q=fourier%20transform&page=1&page_size=5")
+            self.assertEqual(st, 200)
+            self.assertEqual(sres["total"], 1)
+
+            st, doc = call_json("/api/documents/1104.1446")
+            self.assertEqual(st, 200)
+            self.assertEqual(doc["doc_id"], 0)
+
+            # Manual POST /api/documents
+            payload = json.dumps(
+                {
+                    "title": "ApiDynamicPaper Search",
+                    "abstract": "Testing live apidynamictoken indexing over HTTP.",
+                    "categories": "cs.IR",
+                    "authors": "BEACON Team",
+                }
+            ).encode("utf-8")
+            st, created = call_json(
+                "/api/documents",
+                method="POST",
+                body=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(st, 201)
+            self.assertEqual(created["doc_id"], 200)
+
+            # Multipart file upload (.txt)
+            boundary = "----BeaconBoundary123"
+            mp_body = (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="demo.txt"\r\n'
+                f"Content-Type: text/plain\r\n\r\n"
+                f"Multipart Upload Title\nContains unique multiparttokenxyz inside abstract.\r\n"
+                f"--{boundary}--\r\n"
+            ).encode("utf-8")
+            st, uploaded = call_json(
+                "/api/documents/upload",
+                method="POST",
+                body=mp_body,
+                headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            )
+            self.assertEqual(st, 201)
+            self.assertEqual(uploaded["count"], 1)
+
+            # Verify both dynamic documents appear in search and autocomplete immediately
+            _, s1 = call_json("/api/search?q=apidynamictoken")
+            self.assertEqual(s1["total"], 1)
+            _, s2 = call_json("/api/search?q=multiparttokenxyz")
+            self.assertEqual(s2["total"], 1)
+            _, ac = call_json("/api/autocomplete?prefix=apidynamic")
+            self.assertIn("apidynamictoken", ac["suggestions"])
+
+            # Verify 404 on unknown document and 400 on invalid page
+            with self.assertRaises(HTTPError) as ctx404:
+                call_json("/api/documents/nonexistent-id-999")
+            self.assertEqual(ctx404.exception.code, 404)
+            ctx404.exception.close()
+
+            with self.assertRaises(HTTPError) as ctx400:
+                call_json("/api/search?q=quantum&page=0")
+            self.assertEqual(ctx400.exception.code, 400)
+            ctx400.exception.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":
