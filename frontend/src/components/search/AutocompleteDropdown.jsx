@@ -5,6 +5,7 @@ export function AutocompleteDropdown({
   suggestions = [],
   activeIndex = -1,
   tookMs = null,
+  inline = false,
   onSelect,
   onHover,
 }) {
@@ -16,7 +17,11 @@ export function AutocompleteDropdown({
     <div
       role="listbox"
       aria-label="Autocomplete suggestions"
-      className="animate-fade-slide absolute left-0 right-0 top-full mt-1.5 z-40 bg-parchment-50 border border-parchment-400 shadow-lg divide-y divide-parchment-200"
+      className={`animate-fade-slide text-left bg-parchment-50 border border-parchment-400 divide-y divide-parchment-200 ${
+        inline
+          ? 'mt-2 shadow-xs'
+          : 'absolute left-0 right-0 top-full mt-1.5 z-40 shadow-lg'
+      }`}
     >
       <ul className="py-1">
         {suggestions.map((item, idx) => {

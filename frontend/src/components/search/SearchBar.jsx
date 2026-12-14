@@ -20,6 +20,7 @@ export function SearchBar({
   const [activeIndex, setActiveIndex] = useState(-1)
   const containerRef = useRef(null)
   const skipNextFetchRef = useRef(false)
+  const dismissedRef = useRef(false)
 
   const debouncedQuery = useDebounce(query, 110)
 
@@ -29,14 +30,14 @@ export function SearchBar({
       return
     }
     const trimmed = (debouncedQuery || '').trim()
-    if (!trimmed) {
+    if (!trimmed || dismissedRef.current) {
       return
     }
 
     let cancelled = false
     fetchAutocomplete(debouncedQuery, 5)
       .then((res) => {
-        if (cancelled) return
+        if (cancelled || dismissedRef.current) return
         setSuggestions(res?.suggestions || [])
         setTookMs(typeof res?.took_ms === 'number' ? res.took_ms : null)
         setActiveIndex(-1)
@@ -63,6 +64,7 @@ export function SearchBar({
 
   const submitQuery = (text) => {
     const clean = (text ?? query).trim()
+    dismissedRef.current = true
     setOpen(false)
     setActiveIndex(-1)
     if (!clean) return
@@ -76,11 +78,19 @@ export function SearchBar({
 
   const handleSelectSuggestion = (item) => {
     skipNextFetchRef.current = true
+    dismissedRef.current = true
     setQuery(item)
     submitQuery(item)
   }
 
   const handleKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      dismissedRef.current = true
+      setOpen(false)
+      setActiveIndex(-1)
+      return
+    }
+
     if (!open || suggestions.length === 0) {
       if (e.key === 'Enter') {
         e.preventDefault()
@@ -102,9 +112,6 @@ export function SearchBar({
       } else {
         submitQuery(query)
       }
-    } else if (e.key === 'Escape') {
-      setOpen(false)
-      setActiveIndex(-1)
     }
   }
 
@@ -122,9 +129,13 @@ export function SearchBar({
           <input
             type="text"
             value={query}
-            onFocus={() => setOpen(true)}
+            onFocus={() => {
+              dismissedRef.current = false
+              setOpen(true)
+            }}
             onChange={(e) => {
               const next = e.target.value
+              dismissedRef.current = false
               setQuery(next)
               if (!next.trim()) {
                 setSuggestions([])
@@ -142,6 +153,7 @@ export function SearchBar({
             <button
               type="button"
               onClick={() => {
+                dismissedRef.current = true
                 setQuery('')
                 setSuggestions([])
                 setOpen(false)
@@ -191,9 +203,13 @@ export function SearchBar({
               type="text"
               value={query}
               autoFocus
-              onFocus={() => setOpen(true)}
+              onFocus={() => {
+                dismissedRef.current = false
+                setOpen(true)
+              }}
               onChange={(e) => {
                 const next = e.target.value
+                dismissedRef.current = false
                 setQuery(next)
                 if (!next.trim()) {
                   setSuggestions([])
@@ -211,6 +227,7 @@ export function SearchBar({
               <button
                 type="button"
                 onClick={() => {
+                  dismissedRef.current = true
                   setQuery('')
                   setSuggestions([])
                   setOpen(false)
@@ -221,17 +238,18 @@ export function SearchBar({
                 <X className="w-4 h-4" />
               </button>
             )}
-            {open && (
-              <AutocompleteDropdown
-                suggestions={suggestions}
-                activeIndex={activeIndex}
-                tookMs={tookMs}
-                onHover={setActiveIndex}
-                onSelect={handleSelectSuggestion}
-              />
-            )}
           </div>
         </div>
+        {open && (
+          <AutocompleteDropdown
+            inline
+            suggestions={suggestions}
+            activeIndex={activeIndex}
+            tookMs={tookMs}
+            onHover={setActiveIndex}
+            onSelect={handleSelectSuggestion}
+          />
+        )}
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

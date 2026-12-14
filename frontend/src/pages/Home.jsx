@@ -36,7 +36,7 @@ export function Home() {
         </Link>
       </div>
 
-      <div className="relative flex-1 flex flex-col items-center justify-center px-4 sm:px-8 pb-16 pt-6 sm:pt-8">
+      <div className="relative flex-1 flex flex-col items-center px-4 sm:px-8 pt-12 sm:pt-20 pb-16">
         <div className="w-full max-w-2xl mx-auto text-center">
           <h1 className="font-display text-5xl sm:text-7xl font-bold tracking-tight text-burgundy-700 drop-shadow-[0_2px_0_rgba(107,29,36,0.12)]">
             BEACON
