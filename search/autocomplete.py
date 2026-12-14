@@ -20,6 +20,7 @@ How it works:
 
 import os
 import sys
+import threading
 import time
 
 from common.tokenizer import TOKEN_RE, strip_accents
@@ -36,11 +37,27 @@ class AutocompleteEngine:
     def __init__(self, trie=None):
         """Initialize the engine with an optional pre-populated PrefixTrie."""
         self.trie = trie if trie is not None else PrefixTrie()
+        self._lock = threading.RLock()
 
     @property
     def vocab_size(self):
         """Return the number of unique words indexed for autocomplete."""
-        return len(self.trie)
+        with self._lock:
+            return len(self.trie)
+
+    def update_words(self, word_counts):
+        """Insert or update word frequencies live (e.g. after dynamic doc upload)."""
+        if not word_counts:
+            return
+        items = word_counts.items() if isinstance(word_counts, dict) else word_counts
+        with self._lock:
+            for word, freq in items:
+                self.trie.insert(word, freq)
+
+    @classmethod
+    def from_reader(cls, reader):
+        """Build an AutocompleteEngine from an IndexReader (base + delta words)."""
+        return cls.from_word_counts(reader.all_words())
 
     @classmethod
     def from_word_counts(cls, word_counts):
@@ -143,14 +160,16 @@ class AutocompleteEngine:
         if len(tokens) != 1:
             return []
 
-        return self.trie.suggest(tokens[0], limit=limit)
+        with self._lock:
+            return self.trie.suggest(tokens[0], limit=limit)
 
     def _suggest_from_parsed(self, completed_words, active_prefix, limit):
         """Run trie lookup for `active_prefix` and prepend `completed_words`."""
         if not active_prefix or limit <= 0:
             return []
 
-        word_matches = self.trie.suggest(active_prefix, limit=limit)
+        with self._lock:
+            word_matches = self.trie.suggest(active_prefix, limit=limit)
         if not completed_words:
             return word_matches
 
