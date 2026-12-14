@@ -20,12 +20,17 @@ WEIGHTS = {
 
 #idf function is inverse document frequency. It tells how rare or special a word is.
 def idf(num_docs, df):  #it takes the document numbers (i.e. 55000) and the document frequency. it returns the score for each word. high score means higher value.
-    return math.log(num_docs / df)
+    if num_docs <= 0 or df <= 0:
+        return 0.0
+    return max(0.0, math.log(num_docs / df))
 
 #word_score function calculates the score for each word. It takes frequency of word in title and in abstract and the first position where of it in abstract. It also takes the idf of that word.
 def word_score(tf_title, tf_abs, first_pos, idf_value):
+    tf_weighted = tf_abs + 3 * tf_title
+    if tf_weighted <= 0:
+        return 0.0
     #score of 1 word in 1 paper (title counts 3x in the frequency part)
-    s = 1 + math.log(tf_abs + 3 * tf_title)    
+    s = 1 + math.log(tf_weighted)    
 
     if tf_title > 0:    #check if the word is in the title then add the weight set for title.
         s += WEIGHTS["title"]   
@@ -37,16 +42,19 @@ def word_score(tf_title, tf_abs, first_pos, idf_value):
 #doc_bonus function checks if the worth of the paper. It takes the full paper and the list of query words.
 def doc_bonus(doc, query_words):
     #paper-level bonuses: newer, more revisions, matching category
+    update_date = doc.get("update_date") or ""
     try:
-        year = int(doc["update_date"][:4])  #takes the year in which the paper was updated.
+        year = int(update_date[:4])  #takes the year in which the paper was updated.
     except (ValueError, TypeError):
         year = CURRENT_YEAR     #if the date is missing, use the current year.
 
     age = max(0, CURRENT_YEAR - year)   #calculates the age of paper.
     bonus = WEIGHTS["date"] / (1 + age / 5)     #if the paper is older, it carries less weight and if it is newer it carries more weight.
-    bonus += WEIGHTS["versions"] * math.log(1 + doc["num_versions"])    #if the paper has more number  of versions then it carries more weight as it is more established.
+    num_versions = max(0, int(doc.get("num_versions") or 1))
+    bonus += WEIGHTS["versions"] * math.log(1 + num_versions)    #if the paper has more number  of versions then it carries more weight as it is more established.
 
-    if set(tokenize(doc["categories"])) & set(query_words):     #checks and splits the categories and then checks if the category matches with the query word. 
+    categories = doc.get("categories") or ""
+    if query_words and (set(tokenize(categories)) & set(query_words)):     #checks and splits the categories and then checks if the category matches with the query word. 
         bonus += WEIGHTS["category"]    #if the category matches then the category bonus is added.
     
     
