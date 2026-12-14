@@ -81,12 +81,32 @@ function splitMathSegments(input) {
   return segments
 }
 
+const LATEX_ACCENTS = {
+  "'": { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', y: 'ý', c: 'ć', n: 'ń', s: 'ś', z: 'ź', A: 'Á', E: 'É', I: 'Í', O: 'Ó', U: 'Ú', Y: 'Ý', C: 'Ć', N: 'Ń', S: 'Ś', Z: 'Ź' },
+  '"': { a: 'ä', e: 'ë', i: 'ï', o: 'ö', u: 'ü', y: 'ÿ', A: 'Ä', E: 'Ë', I: 'Ï', O: 'Ö', U: 'Ü', Y: 'Ÿ' },
+  '`': { a: 'à', e: 'è', i: 'ì', o: 'ò', u: 'ù', A: 'À', E: 'È', I: 'Ì', O: 'Ò', U: 'Ù' },
+  '^': { a: 'â', e: 'ê', i: 'î', o: 'ô', u: 'û', A: 'Â', E: 'Ê', I: 'Î', O: 'Ô', U: 'Û' },
+  '~': { a: 'ã', n: 'ñ', o: 'õ', A: 'Ã', N: 'Ñ', O: 'Õ' },
+  v: { c: 'č', e: 'ě', r: 'ř', s: 'š', z: 'ž', C: 'Č', E: 'Ě', R: 'Ř', S: 'Š', Z: 'Ž' },
+  c: { c: 'ç', C: 'Ç', s: 'ş', S: 'Ş' },
+  H: { o: 'ő', u: 'ű', O: 'Ő', U: 'Ű' },
+}
+
+function decodeLatexTextAccents(text) {
+  return String(text)
+    .replace(/\{\\(['"`^~vcH])\{?([a-zA-Z])\}?\}/g, (full, cmd, ch) => LATEX_ACCENTS[cmd]?.[ch] ?? full)
+    .replace(/\\(['"`^~vcH])\{([a-zA-Z])\}/g, (full, cmd, ch) => LATEX_ACCENTS[cmd]?.[ch] ?? full)
+    .replace(/\\(['"`^~])([a-zA-Z])/g, (full, cmd, ch) => LATEX_ACCENTS[cmd]?.[ch] ?? full)
+    .replace(/\{\\ss\}/g, 'ß')
+}
+
 function renderPlainTokens(text, tokens, pattern, keyPrefix) {
+  const cleanText = decodeLatexTextAccents(text)
   if (!tokens.length || !pattern) {
-    return text
+    return cleanText
   }
 
-  const parts = text.split(pattern)
+  const parts = cleanText.split(pattern)
   return parts.map((part, idx) =>
     tokens.includes(part.toLowerCase()) ? (
       <mark

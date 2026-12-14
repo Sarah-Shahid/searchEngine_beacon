@@ -31,7 +31,11 @@ export function SearchResultCard({ paper, query = '' }) {
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500 font-serif italic">
-        {paper.authors && <span className="text-ink-700">{paper.authors}</span>}
+        {paper.authors && (
+          <span className="text-ink-700">
+            <HighlightedText text={paper.authors} />
+          </span>
+        )}
         {paper.categories && (
           <>
             <span>&middot;</span>
