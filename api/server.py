@@ -1,16 +1,35 @@
 """
-Lightweight HTTP API server exposing BEACON's search, autocomplete, and
-document retrieval endpoints.
+Lightweight HTTP API server integrating BEACON's search, autocomplete, and
+dynamic document ingestion modules.
+
+Why standard library `http.server`?
+----------------------------------
+Using Python's built-in `ThreadingHTTPServer` requires zero external packages,
+so anyone who clones this repository can start the API server immediately:
+
+    python -m api.server
+
+Endpoints:
+----------
+- GET  /api/health
+- GET  /api/stats
+- GET  /api/search?q=<query>&page=1&page_size=10&sort=relevance
+- GET  /api/autocomplete?prefix=<text>&limit=6
+- GET  /api/documents/<doc_id>
+- POST /api/documents
+- POST /api/documents/upload
 """
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 import sys
 import time
 from urllib.parse import parse_qs, unquote, urlparse
 
 from common.tokenizer import tokenize
+from indexer.delta import parse_json_documents, parse_plain_text_document
 from indexer.index_reader import INDEX_DIR, IndexReader
 from indexer.parser import read_dataset
 from search.autocomplete import DEFAULT_LEXICON_PATH, AutocompleteEngine
@@ -22,10 +41,16 @@ DEFAULT_PORT = 8000
 DEFAULT_LIMIT = 6
 MAX_LIMIT = 50
 MAX_PAGE_SIZE = 100
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB cap to prevent unbounded memory reads
 
 
 def load_engine(lexicon_path=DEFAULT_LEXICON_PATH, sample_path=DEFAULT_SAMPLE_PATH):
-    """Load AutocompleteEngine from `lexicon_path`, or fall back to `sample_path`."""
+    """
+    Load AutocompleteEngine from `lexicon_path`, or fall back to `sample_path`.
+
+    If the full/sample index hasn't been built yet, we build an in-memory trie
+    from `sample_200.jsonl` so autocomplete still works right after cloning.
+    """
     if os.path.exists(lexicon_path):
         return AutocompleteEngine.from_lexicon(lexicon_path)
 
@@ -46,7 +71,10 @@ def load_engine(lexicon_path=DEFAULT_LEXICON_PATH, sample_path=DEFAULT_SAMPLE_PA
 
 
 def load_backend(index_dir=INDEX_DIR, sample_path=DEFAULT_SAMPLE_PATH, use_semantic=True):
-    """Load IndexReader, SearchEngine, and AutocompleteEngine together."""
+    """
+    Load the full integrated backend: IndexReader (with DeltaStore),
+    SearchEngine, and AutocompleteEngine.
+    """
     reader = IndexReader(index_dir)
     search_engine = SearchEngine(reader=reader, use_semantic=use_semantic)
     words = reader.all_words()
@@ -61,6 +89,43 @@ def load_backend(index_dir=INDEX_DIR, sample_path=DEFAULT_SAMPLE_PATH, use_seman
     return reader, search_engine, autocomplete_engine
 
 
+def parse_multipart_upload(content_type, body):
+    """
+    Extract (filename, text_content) from a multipart/form-data request body.
+    """
+    match = re.search(r'boundary=(?:"([^"]+)"|([^;\s]+))', content_type, re.IGNORECASE)
+    if not match:
+        raise ValueError("Missing multipart boundary in Content-Type header.")
+
+    boundary = (match.group(1) or match.group(2)).encode("latin-1")
+    delimiter = b"--" + boundary
+    parts = body.split(delimiter)
+
+    for part in parts[1:]:
+        if part.startswith(b"--"):
+            break
+        part = part.lstrip(b"\r\n")
+        if b"\r\n\r\n" in part:
+            header_bytes, payload = part.split(b"\r\n\r\n", 1)
+        elif b"\n\n" in part:
+            header_bytes, payload = part.split(b"\n\n", 1)
+        else:
+            continue
+
+        if payload.endswith(b"\r\n"):
+            payload = payload[:-2]
+        elif payload.endswith(b"\n"):
+            payload = payload[:-1]
+
+        headers_text = header_bytes.decode("utf-8", errors="replace")
+        fn_match = re.search(r'filename=(?:"([^"]*)"|([^;\r\n]+))', headers_text, re.IGNORECASE)
+        if fn_match:
+            filename = (fn_match.group(1) if fn_match.group(1) is not None else fn_match.group(2)).strip()
+            return filename, payload.decode("utf-8-sig")
+
+    raise ValueError("No uploaded file field found in multipart payload.")
+
+
 def make_handler(engine, search_engine=None, reader=None, quiet=False):
     """Create a request handler class bound to backend engines."""
     active_reader = reader if reader is not None else (search_engine.reader if search_engine is not None else None)
@@ -71,9 +136,10 @@ def make_handler(engine, search_engine=None, reader=None, quiet=False):
                 super().log_message(format_str, *args)
 
         def _send_cors_headers(self):
+            """Allow the React frontend (localhost:5173) to call this API."""
             self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Filename")
 
         def _send_json(self, status_code, payload):
             body = json.dumps(payload).encode("utf-8")
@@ -84,7 +150,20 @@ def make_handler(engine, search_engine=None, reader=None, quiet=False):
             self.end_headers()
             self.wfile.write(body)
 
+        def _read_body(self):
+            raw_len = self.headers.get("Content-Length")
+            if not raw_len:
+                return b""
+            try:
+                length = int(raw_len)
+            except ValueError as exc:
+                raise ValueError("Invalid Content-Length header.") from exc
+            if length < 0 or length > MAX_UPLOAD_BYTES:
+                raise ValueError(f"Request body exceeds {MAX_UPLOAD_BYTES} bytes limit.")
+            return self.rfile.read(length)
+
         def do_OPTIONS(self):
+            """Respond to browser CORS preflight requests."""
             self.send_response(204)
             self._send_cors_headers()
             self.end_headers()
@@ -192,6 +271,77 @@ def make_handler(engine, search_engine=None, reader=None, quiet=False):
 
             self._send_json(404, {"error": f"Unknown endpoint '{route}'."})
 
+        def do_POST(self):
+            parsed = urlparse(self.path)
+            route = parsed.path
+
+            if active_reader is None:
+                self._send_json(503, {"error": "Dynamic indexing is not initialized."})
+                return
+
+            if route == "/api/documents":
+                start = time.perf_counter()
+                try:
+                    body = self._read_body()
+                    payload = json.loads(body.decode("utf-8-sig"))
+                    doc_id, updated_words = active_reader.add_document(payload)
+                    engine.update_words(updated_words)
+                    doc = active_reader.get_doc(doc_id)
+                except (ValueError, UnicodeDecodeError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+
+                self._send_json(
+                    201,
+                    {
+                        "doc_id": doc_id,
+                        "id": doc["id"],
+                        "took_ms": round((time.perf_counter() - start) * 1000, 2),
+                    },
+                )
+                return
+
+            if route == "/api/documents/upload":
+                start = time.perf_counter()
+                content_type = self.headers.get("Content-Type", "")
+                try:
+                    body = self._read_body()
+                    if "multipart/form-data" in content_type.lower():
+                        filename, text_content = parse_multipart_upload(content_type, body)
+                    else:
+                        filename = self.headers.get("X-Filename", "")
+                        text_content = body.decode("utf-8-sig")
+                        if not filename:
+                            filename = "upload.txt" if "text/plain" in content_type.lower() else "upload.json"
+
+                    ext = os.path.splitext(filename)[1].lower()
+                    if ext in (".json", ".jsonl"):
+                        docs = parse_json_documents(text_content)
+                    elif ext == ".txt":
+                        docs = [parse_plain_text_document(text_content, filename=filename)]
+                    else:
+                        raise ValueError(
+                            f"Unsupported file format '{ext or 'unknown'}'. Use .json, .jsonl, or .txt."
+                        )
+
+                    added_ids, updated_words = active_reader.add_documents(docs)
+                    engine.update_words(updated_words)
+                except (ValueError, UnicodeDecodeError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+
+                self._send_json(
+                    201,
+                    {
+                        "added": added_ids,
+                        "count": len(added_ids),
+                        "took_ms": round((time.perf_counter() - start) * 1000, 2),
+                    },
+                )
+                return
+
+            self._send_json(404, {"error": f"Unknown endpoint '{route}'."})
+
     return BeaconAPIHandler
 
 
@@ -230,6 +380,8 @@ if __name__ == "__main__":
         f"BEACON API running at http://{DEFAULT_HOST}:{port} "
         f"({loaded_reader.num_docs()} docs, {loaded_autocomplete.vocab_size} words)"
     )
+    print(f"Try: http://127.0.0.1:{port}/api/search?q=quantum")
+    print(f"Try: http://127.0.0.1:{port}/api/autocomplete?prefix=alg")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
