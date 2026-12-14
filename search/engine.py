@@ -50,9 +50,11 @@ class SearchEngine:
         return variants, similar_words
 
     #search is the main method. It is set by default to the first page.
-    def search(self, query, page=1, page_size=10):
+    def search(self, query, page=1, page_size=10, sort="relevance"):
         
         start = time.perf_counter()     #starts the clock to record the start time.
+        page = max(1, int(page))
+        page_size = max(1, int(page_size))
         terms = self._terms(query)      #gets the word pairs (i.e. word, wordID or None)
         n_docs = self.reader.num_docs() #gets the total number of papers (i.e. 55000)
         qwords = [w for w, _ in terms]      #gives just the list of query words. It is needed by doc_bonus for category check.
@@ -78,6 +80,7 @@ class SearchEngine:
         for word, wid in terms:     #checks one query word at each time.
             variants, similar_words = self._variants(word, wid)     #the word itself and its similar words.
             if not variants:
+                # Required AND query term has neither an exact match nor semantic matches.
                 return {
                     "query": query,
                     "total": 0,
@@ -119,22 +122,36 @@ class SearchEngine:
         docs = {d: self.reader.get_doc(d) for d in top}    #Reads thos papers from disk into dictionary.
         final = {d: score[d] + doc_bonus(docs[d], qwords) for d in top}     #calculates the final score by adding the text score and the paper level bonus.
 
-        #Sorting the top papers again but this time with bonuses. Order is exact matches first, then final score, then update date.
-        top.sort(key=lambda d: (exact_matched.get(d, 0), final[d], docs[d]["update_date"]),
-                 reverse=True)
+        #Sorting the top papers according to requested sort order.
+        if sort == "newest":
+            top.sort(
+                key=lambda d: (docs[d].get("update_date") or "", exact_matched.get(d, 0), final[d]),
+                reverse=True,
+            )
+        elif sort == "oldest":
+            top.sort(
+                key=lambda d: (docs[d].get("update_date") or "9999-99-99", -exact_matched.get(d, 0), -final[d]),
+            )
+        else:
+            top.sort(
+                key=lambda d: (exact_matched.get(d, 0), final[d], docs[d].get("update_date") or ""),
+                reverse=True,
+            )
 
         #Building the answer. It takes only 10 papers of each page.
         results = []
         for doc_id in top[lo:lo + page_size]:
             doc = docs[doc_id]
+            abstract = doc.get("abstract") or ""
+            snippet = abstract[:200] + ("..." if len(abstract) > 200 else "")
             results.append({    #For each paper one result entry is created.
                 "doc_id": doc_id,
-                "id": doc["id"],
-                "title": doc["title"],
-                "snippet": doc["abstract"][:200] + "...",   #takes just the preview.
-                "categories": doc["categories"],
-                "authors": doc["authors"],
-                "update_date": doc["update_date"],
+                "id": doc.get("id", f"doc-{doc_id}"),
+                "title": doc.get("title", ""),
+                "snippet": snippet,   #takes just the preview.
+                "categories": doc.get("categories", ""),
+                "authors": doc.get("authors", ""),
+                "update_date": doc.get("update_date", ""),
                 "score": round(final[doc_id], 2),
             })
 
