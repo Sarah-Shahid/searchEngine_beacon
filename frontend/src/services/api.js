@@ -20,7 +20,7 @@ apiClient.interceptors.response.use(
       error.response?.data?.detail ||
       error.response?.data?.message ||
       (error.code === 'ERR_NETWORK'
-        ? `Cannot reach BEACON backend at ${API_BASE_URL}. Make sure 'python -m api.server' is running.`
+        ? 'Unable to connect to the search service. Please try again in a moment.'
         : error.message || 'An unexpected server error occurred.')
 
     const normalized = new Error(message)

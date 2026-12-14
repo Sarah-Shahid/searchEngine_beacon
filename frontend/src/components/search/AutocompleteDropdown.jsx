@@ -47,8 +47,7 @@ export function AutocompleteDropdown({
         })}
       </ul>
       {tookMs !== null && (
-        <div className="px-3.5 py-1 bg-parchment-100/70 flex items-center justify-between text-[11px] font-mono text-ink-500">
-          <span>Trie suggestions</span>
+        <div className="px-3.5 py-1 bg-parchment-100/70 flex items-center justify-end text-[11px] font-mono text-ink-500">
           <span>{tookMs} ms</span>
         </div>
       )}

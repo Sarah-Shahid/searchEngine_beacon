@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, FilePlus2 } from 'lucide-react'
-import { BeaconStamp } from '../components/common/BeaconStamp'
+import { FilePlus2 } from 'lucide-react'
 import { PageFrame } from '../components/layout/PageFrame'
 import { SearchBar } from '../components/search/SearchBar'
 import { fetchCorpusStats } from '../services/searchService'
 
 export function Home() {
   const [stats, setStats] = useState(null)
-  const [offlineError, setOfflineError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -16,13 +14,10 @@ export function Home() {
       .then((data) => {
         if (!cancelled) {
           setStats(data)
-          setOfflineError('')
         }
       })
-      .catch((err) => {
-        if (!cancelled) {
-          setOfflineError(err.message)
-        }
+      .catch(() => {
+        // Keep homepage minimal when stats are unavailable
       })
     return () => {
       cancelled = true
@@ -32,8 +27,6 @@ export function Home() {
   return (
     <PageFrame>
       <div className="relative flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-14 sm:py-20">
-        <BeaconStamp className="hidden sm:block absolute top-6 right-8 opacity-90" />
-
         <div className="w-full max-w-2xl mx-auto text-center">
           <h1 className="font-display text-5xl sm:text-7xl font-bold tracking-tight text-burgundy-700 drop-shadow-[0_2px_0_rgba(107,29,36,0.12)]">
             BEACON
@@ -62,8 +55,8 @@ export function Home() {
             />
           </div>
 
-          <div className="mt-8 min-h-6 flex items-center justify-center">
-            {stats && (
+          {stats && (
+            <div className="mt-8 flex items-center justify-center">
               <p className="font-mono text-xs text-ink-500">
                 {stats.total_papers.toLocaleString()} papers indexed &bull;{' '}
                 {stats.vocab_size.toLocaleString()} terms
@@ -71,14 +64,8 @@ export function Home() {
                   <> &bull; {stats.delta_papers.toLocaleString()} dynamically added</>
                 )}
               </p>
-            )}
-            {offlineError && (
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-amber-100/80 border border-amber-400/70 text-xs text-amber-950 font-mono">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{offlineError}</span>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </PageFrame>

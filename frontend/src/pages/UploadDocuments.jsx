@@ -404,13 +404,13 @@ export function UploadDocuments() {
                 <div className="flex justify-between">
                   <dt className="text-ink-500">Semantic Search</dt>
                   <dd className="text-ink-900">
-                    {stats.semantic_enabled ? 'Enabled (GloVe)' : 'Off (no GloVe file)'}
+                    {stats.semantic_enabled ? 'Enabled' : 'Standard Keyword'}
                   </dd>
                 </div>
               </dl>
             ) : (
               <p className="font-serif text-xs text-burgundy-700">
-                Backend API unreachable. Start the Python server to inspect or add documents.
+                Unable to load index status right now.
               </p>
             )}
 
