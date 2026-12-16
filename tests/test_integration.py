@@ -26,6 +26,7 @@ from api.server import (
     _normalize_dataset_url,
     create_server,
     download_and_extract_dataset,
+    ensure_glove_downloaded,
     ensure_index_built,
     load_backend,
 )
@@ -444,6 +445,55 @@ class TestDatasetAutoDownload(unittest.TestCase):
                 reader = IndexReader(idx_dir)
                 self.assertEqual(reader.num_docs(), 1)
                 self.assertEqual(reader.get_doc(0)["title"], "AutoDownloaded Quantum Index")
+
+                # Also verify ensure_glove_downloaded skips when present and downloads when missing
+                glove_dest = os.path.join(tmp, "glove", "glove.6B.50d.txt")
+                downloaded_glove = ensure_glove_downloaded(
+                    glove_path=glove_dest,
+                    glove_url=f"http://127.0.0.1:{port}/download",
+                )
+                # /download returns arxiv_subset.json inside zip (no .txt), so should gracefully fail False
+                self.assertFalse(downloaded_glove)
+                self.assertFalse(os.path.exists(glove_dest))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_glove_auto_download_direct_txt(self):
+        vec_line = "quantum " + " ".join(["0.1"] * 50) + "\n"
+
+        class MockGloveHandler(BaseHTTPRequestHandler):
+            def log_message(self, format_str, *args):
+                pass
+
+            def do_GET(self):
+                payload = vec_line.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MockGloveHandler)
+        port = srv.server_address[1]
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                glove_dest = os.path.join(tmp, "glove", "glove.6B.50d.txt")
+                ok = ensure_glove_downloaded(
+                    glove_path=glove_dest,
+                    glove_url=f"http://127.0.0.1:{port}/glove.6B.50d.txt",
+                )
+                self.assertTrue(ok)
+                self.assertTrue(os.path.exists(glove_dest))
+                # Calling again returns False (already exists)
+                self.assertFalse(
+                    ensure_glove_downloaded(
+                        glove_path=glove_dest,
+                        glove_url=f"http://127.0.0.1:{port}/glove.6B.50d.txt",
+                    )
+                )
         finally:
             srv.shutdown()
             srv.server_close()

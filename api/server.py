@@ -44,6 +44,7 @@ from indexer.lexicon import collect_doc_freq, write_lexicon
 from indexer.parser import build_doc_store, read_dataset
 from search.autocomplete import DEFAULT_LEXICON_PATH, AutocompleteEngine
 from search.engine import SearchEngine, resolve_paper_urls
+from search.semantic import GLOVE_PATH
 
 DEFAULT_SAMPLE_PATH = os.path.join("data", "sample", "sample_200.jsonl")
 DEFAULT_RAW_DATASET_PATH = os.path.join("data", "raw", "arxiv_subset.json")
@@ -51,6 +52,8 @@ DEFAULT_DATASET_URL = (
     "https://drive.usercontent.google.com/download"
     "?id=1eIRGuXpJYCUTNzDfLSNB59zfk9XiyXuR&export=download&confirm=t"
 )
+DEFAULT_GLOVE_PATH = GLOVE_PATH
+DEFAULT_GLOVE_URL = "https://huggingface.co/JeremiahZ/glove/resolve/main/glove.6B.50d.txt"
 DEFAULT_HOST = os.environ.get("BEACON_HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("PORT", "8000"))
 CORS_ALLOW_ORIGIN = os.environ.get("BEACON_CORS_ORIGINS", "*")
@@ -89,51 +92,56 @@ class _ConfirmFormParser(HTMLParser):
             self.inputs[attr_map["name"]] = attr_map.get("value", "")
 
 
+def _download_to_temp(url, tmp_path, timeout=180):
+    """Stream `url` to `tmp_path`, following Google Drive HTML confirm forms if returned."""
+    normalized_url = _normalize_dataset_url(url)
+    if not normalized_url:
+        raise ValueError("Download URL is empty.")
+
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    opener.addheaders = [("User-Agent", "Mozilla/5.0 (BEACON-Fetcher)")]
+
+    resp = opener.open(normalized_url, timeout=timeout)
+    content_type = resp.headers.get("Content-Type", "")
+    if "text/html" in content_type.lower():
+        body = resp.read().decode("utf-8", errors="replace")
+        parser = _ConfirmFormParser()
+        parser.feed(body)
+        if not parser.action:
+            raise ValueError("URL returned HTML instead of downloadable data.")
+        next_url = parser.action
+        if parser.inputs:
+            sep = "&" if "?" in next_url else "?"
+            next_url = f"{next_url}{sep}{urlencode(parser.inputs)}"
+        resp = opener.open(next_url, timeout=timeout)
+        content_type = resp.headers.get("Content-Type", "")
+        if "text/html" in content_type.lower():
+            raise ValueError("Download still returned HTML after confirmation.")
+
+    with open(tmp_path, "wb") as out_file:
+        while True:
+            chunk = resp.read(512 * 1024)
+            if not chunk:
+                break
+            out_file.write(chunk)
+
+    if os.path.getsize(tmp_path) == 0:
+        raise ValueError("Downloaded file is empty.")
+
+
 def download_and_extract_dataset(url, dest_path=DEFAULT_RAW_DATASET_PATH, timeout=180):
     """
     Download a compressed (.zip) or raw (.json/.jsonl) dataset from `url` into `dest_path`.
 
     Handles Google Drive large-file confirmation pages without extra third-party packages.
     """
-    normalized_url = _normalize_dataset_url(url)
-    if not normalized_url:
-        raise ValueError("Dataset download URL is empty.")
-
     dest_dir = os.path.dirname(dest_path) or "."
     os.makedirs(dest_dir, exist_ok=True)
     tmp_path = dest_path + ".download.tmp"
 
-    jar = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-    opener.addheaders = [("User-Agent", "Mozilla/5.0 (BEACON-Dataset-Fetcher)")]
-
     try:
-        resp = opener.open(normalized_url, timeout=timeout)
-        content_type = resp.headers.get("Content-Type", "")
-        if "text/html" in content_type.lower():
-            body = resp.read().decode("utf-8", errors="replace")
-            parser = _ConfirmFormParser()
-            parser.feed(body)
-            if not parser.action:
-                raise ValueError("Dataset URL returned HTML instead of downloadable data.")
-            next_url = parser.action
-            if parser.inputs:
-                sep = "&" if "?" in next_url else "?"
-                next_url = f"{next_url}{sep}{urlencode(parser.inputs)}"
-            resp = opener.open(next_url, timeout=timeout)
-            content_type = resp.headers.get("Content-Type", "")
-            if "text/html" in content_type.lower():
-                raise ValueError("Dataset download still returned HTML after confirmation.")
-
-        with open(tmp_path, "wb") as out_file:
-            while True:
-                chunk = resp.read(256 * 1024)
-                if not chunk:
-                    break
-                out_file.write(chunk)
-
-        if os.path.getsize(tmp_path) == 0:
-            raise ValueError("Downloaded dataset file is empty.")
+        _download_to_temp(url, tmp_path, timeout=timeout)
 
         if zipfile.is_zipfile(tmp_path):
             dest_real = os.path.realpath(dest_dir)
@@ -237,6 +245,75 @@ def ensure_index_built(
     gc.collect()
     print("[BEACON] Index build complete.", flush=True)
     return True
+
+
+def ensure_glove_downloaded(glove_path=DEFAULT_GLOVE_PATH, glove_url=None, timeout=180):
+    """Download GloVe 50d embeddings if missing so semantic search runs automatically."""
+    if os.path.exists(glove_path):
+        return False
+
+    auto_dl = os.environ.get("BEACON_AUTO_DOWNLOAD", "1").lower() not in (
+        "0",
+        "false",
+        "no",
+    )
+    url = (
+        glove_url
+        if glove_url is not None
+        else os.environ.get("BEACON_GLOVE_URL", DEFAULT_GLOVE_URL)
+    ).strip()
+    if not auto_dl or not url:
+        return False
+
+    dest_dir = os.path.dirname(glove_path) or "."
+    os.makedirs(dest_dir, exist_ok=True)
+    tmp_path = glove_path + ".download.tmp"
+
+    print(f"[BEACON] GloVe vectors not found at '{glove_path}'. Downloading...", flush=True)
+    try:
+        _download_to_temp(url, tmp_path, timeout=timeout)
+
+        if zipfile.is_zipfile(tmp_path):
+            dest_real = os.path.realpath(dest_dir)
+            target_basename = os.path.basename(glove_path).lower()
+            extracted_txt = None
+            with zipfile.ZipFile(tmp_path, "r") as zf:
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    member_name = os.path.basename(info.filename).lower()
+                    if member_name == target_basename or (
+                        extracted_txt is None and member_name.endswith(".txt")
+                    ):
+                        target_path = os.path.realpath(os.path.join(dest_dir, info.filename))
+                        if os.path.commonpath([dest_real, target_path]) != dest_real:
+                            raise ValueError(f"Unsafe zip member path: {info.filename}")
+                        zf.extract(info, dest_dir)
+                        extracted_txt = os.path.join(dest_dir, info.filename)
+                        if member_name == target_basename:
+                            break
+            if not os.path.exists(glove_path) and extracted_txt and os.path.exists(extracted_txt):
+                shutil.move(extracted_txt, glove_path)
+            if not os.path.exists(glove_path):
+                raise ValueError("Zip archive did not contain a GloVe .txt file.")
+        else:
+            with open(tmp_path, "rb") as check_file:
+                head = check_file.read(256).lstrip()
+            if head.startswith(b"<"):
+                raise ValueError("Downloaded GloVe file appears to be HTML.")
+            os.replace(tmp_path, glove_path)
+
+        print(f"[BEACON] GloVe vectors ready at '{glove_path}'.", flush=True)
+        return True
+    except Exception as exc:
+        print(
+            f"[BEACON] Warning: GloVe download failed ({exc}); semantic search will stay OFF.",
+            flush=True,
+        )
+        return False
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 def load_engine(lexicon_path=DEFAULT_LEXICON_PATH, sample_path=DEFAULT_SAMPLE_PATH):
@@ -621,6 +698,7 @@ def create_server(
 if __name__ == "__main__":
     index_dir = os.environ.get("BEACON_INDEX_DIR", INDEX_DIR)
     ensure_index_built(index_dir=index_dir)
+    ensure_glove_downloaded()
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
     loaded_reader, loaded_search, loaded_autocomplete = load_backend(index_dir=index_dir)
     server = create_server(

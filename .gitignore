@@ -3,6 +3,7 @@ data/raw/
 data/index/
 #GloVE
 data/embeddings/ 
+data/glove/
 *.zip
 
 # Python
